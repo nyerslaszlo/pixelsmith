@@ -4,6 +4,7 @@ use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
 use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
+use App\Jobs\ReconcileGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\ApplicationSetting;
 use App\Models\BackgroundJob;
@@ -144,7 +145,7 @@ test('the submission job sends stable provider identity and records acceptance s
             'completed_at' => null,
         ], 202),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), submissionInput());

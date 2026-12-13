@@ -314,7 +314,7 @@ test('a conflicting terminal event is preserved without last delivery winning an
     expect($backgroundJob->generation_id)->toBe($generation->id)
         ->and($backgroundJob->user_id)->toBe($generation->user_id);
     Queue::assertPushed(ReconcileGeneration::class, function (ReconcileGeneration $job) use ($backgroundJob): bool {
-        return $job->backgroundJobId === $backgroundJob->id;
+        return $job->backgroundJobId === $backgroundJob->id && $job->resolveTerminalConflict;
     });
 });
 
@@ -336,7 +336,7 @@ test('authoritative retrieval resolves a preserved terminal conflict from provid
     postSignedPixelforgeWebhook($this, $success)->assertOk();
     postSignedPixelforgeWebhook($this, $conflict)->assertOk();
     $backgroundJob = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
-    (new ReconcileGeneration($backgroundJob->id))->handle(
+    (new ReconcileGeneration($backgroundJob->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );

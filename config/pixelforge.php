@@ -13,6 +13,13 @@ return [
         'maximum_attempts' => env('PIXELFORGE_SUBMISSION_MAX_ATTEMPTS', 5),
         'backoff_seconds' => env('PIXELFORGE_SUBMISSION_BACKOFF_SECONDS', 5),
     ],
+    'reconciliation' => [
+        'initial_delay_seconds' => 10,
+        'second_delay_seconds' => 30,
+        'interval_seconds' => 60,
+        'jitter_seconds' => 5,
+        'stalled_after_seconds' => 300,
+    ],
     'limits' => [
         'quotes_per_user_per_minute' => 60,
         'submissions_per_user_per_minute' => 10,

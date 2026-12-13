@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { index, show } from '@/routes/generations';
+import { create as retry } from '@/routes/generations/retry';
 import type { Generation, WebhookReceipt } from '@/types';
 
 const props = defineProps<{
@@ -184,13 +185,21 @@ function receiptColor(
                 :status="generation.status"
                 :stalled="generation.stalled"
             />
-            <UButton
-                :to="index()"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-arrow-left"
-                :label="$t('Back to History')"
-            />
+            <div class="flex flex-wrap items-center gap-2">
+                <UButton
+                    v-if="generation.can_retry"
+                    :to="retry(generation.uuid)"
+                    icon="i-lucide-refresh-cw"
+                    :label="$t('Retry with a fresh quote')"
+                />
+                <UButton
+                    :to="index()"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-arrow-left"
+                    :label="$t('Back to History')"
+                />
+            </div>
         </div>
 
         <UAlert
@@ -200,6 +209,18 @@ function receiptColor(
             icon="i-lucide-cloud-alert"
             :title="failureCopy?.title"
             :description="failureCopy?.description"
+        />
+        <UAlert
+            v-else-if="generation.stalled"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-clock-alert"
+            :title="$t('Taking longer than expected')"
+            :description="
+                $t(
+                    'Pixelforge has not returned a final result yet. Your request is still being checked automatically; check back later and do not create a duplicate request.',
+                )
+            "
         />
         <UAlert
             v-else-if="generation.status === 'queued'"
@@ -585,6 +606,10 @@ function receiptColor(
                                 }}
                             </span>
                         </div>
+
+                        <p v-if="job.progress" class="text-sm text-muted">
+                            {{ job.progress }}
+                        </p>
 
                         <div
                             v-if="job.failure_code || job.failure_message"

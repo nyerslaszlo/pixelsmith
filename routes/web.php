@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\PricingController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\GenerationQuoteController;
+use App\Http\Controllers\GenerationRetryController;
 use App\Http\Controllers\PixelforgeWebhookController;
 use App\Http\Resources\GenerationResource;
 use App\Models\Generation;
@@ -32,6 +33,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::post('generations', [GenerationController::class, 'store'])->name('generations.store');
     Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
+    Route::get('generations/{generation}/retry', [GenerationRetryController::class, 'create'])->name('generations.retry.create');
+    Route::post('generations/{generation}/retry', [GenerationRetryController::class, 'store'])->name('generations.retry.store');
     Route::get('generations/{generation}', [GenerationController::class, 'show'])->name('generations.show');
     Route::post('generations/quote', GenerationQuoteController::class)
         ->name('generations.quote')

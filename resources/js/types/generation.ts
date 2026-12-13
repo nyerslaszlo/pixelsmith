@@ -69,6 +69,7 @@ export type Generation = {
     status: GenerationStatus;
     stalled: boolean;
     failure: { type: GenerationFailureType } | null;
+    can_retry: boolean;
     diagnostics?: GenerationDiagnostics;
     quote: {
         rates: Record<string, string>;
