@@ -192,7 +192,7 @@ defineOptions({
 
                         <div class="text-sm">
                             <p class="font-medium text-highlighted">
-                                {{ $t('Current queued state') }}
+                                {{ $t('Current state') }}
                             </p>
                             <p class="mt-1 text-muted">
                                 <template
