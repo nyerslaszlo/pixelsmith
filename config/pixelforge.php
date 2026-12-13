@@ -3,6 +3,7 @@
 return [
     'base_url' => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev/v1'),
     'api_key' => env('PIXELFORGE_API_KEY'),
+    'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
     'pricing_cache_seconds' => env('PIXELFORGE_PRICING_CACHE_SECONDS', 60),
     'http' => [
         'connect_timeout' => 3,

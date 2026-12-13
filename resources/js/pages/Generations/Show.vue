@@ -3,10 +3,17 @@ import { Head, setLayoutProps } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { index, show } from '@/routes/generations';
-import type { Generation, GenerationStatus } from '@/types';
+import type {
+    BackgroundJobStatus,
+    Generation,
+    GenerationDiagnostics,
+    GenerationStatus,
+    WebhookReceipt,
+} from '@/types';
 
 const props = defineProps<{
     generation: Generation;
+    diagnostics?: GenerationDiagnostics;
 }>();
 
 setLayoutProps({
@@ -20,6 +27,28 @@ setLayoutProps({
             href: show(props.generation.uuid),
         },
     ],
+});
+
+const webhookSections = computed(() => {
+    if (!props.diagnostics) return [];
+
+    const sections = [
+        {
+            key: 'associated',
+            title: trans('Webhook receipts'),
+            receipts: props.diagnostics.webhook_events,
+        },
+    ];
+
+    if (props.diagnostics.unmatched_webhook_events.length) {
+        sections.push({
+            key: 'unmatched',
+            title: trans('Unmatched webhook receipts'),
+            receipts: props.diagnostics.unmatched_webhook_events,
+        });
+    }
+
+    return sections;
 });
 
 const estimates = computed(() => [
@@ -53,6 +82,25 @@ function formatDate(value: string | null): string {
         dateStyle: 'medium',
         timeStyle: 'short',
     }).format(new Date(value));
+}
+
+function backgroundStatusColor(
+    status: BackgroundJobStatus,
+): 'success' | 'error' | 'info' | 'warning' {
+    if (status === 'completed') return 'success';
+    if (status === 'failed') return 'error';
+    if (status === 'running') return 'info';
+
+    return 'warning';
+}
+
+function receiptColor(
+    receipt: WebhookReceipt,
+): 'success' | 'error' | 'warning' {
+    if (receipt.processing_state === 'processed') return 'success';
+    if (receipt.processing_state === 'terminal_conflict') return 'error';
+
+    return 'warning';
 }
 
 function statusColor(
@@ -340,7 +388,7 @@ function statusColor(
                             <dd class="mt-1 text-muted">
                                 <template v-if="generation.job">
                                     {{
-                                        $t('Submission job: :status', {
+                                        $t('Background job: :status', {
                                             status: generation.job.status,
                                         })
                                     }}
@@ -393,6 +441,188 @@ function statusColor(
                             </dd>
                         </div>
                     </dl>
+                </UCard>
+            </div>
+        </div>
+
+        <div v-if="diagnostics" class="space-y-6 border-t border-muted pt-6">
+            <div class="space-y-2">
+                <h2 class="text-lg font-semibold text-highlighted">
+                    {{ $t('Administrative diagnostics') }}
+                </h2>
+                <p class="text-sm text-muted">
+                    {{
+                        $t('Owned by :name (:email)', {
+                            name: diagnostics.owner.name,
+                            email: diagnostics.owner.email,
+                        })
+                    }}
+                </p>
+                <p
+                    v-if="diagnostics.provider_error_code"
+                    class="text-sm text-muted"
+                >
+                    {{
+                        $t('Provider error code: :code', {
+                            code: diagnostics.provider_error_code,
+                        })
+                    }}
+                </p>
+            </div>
+
+            <div class="grid items-start gap-6 xl:grid-cols-2">
+                <UCard>
+                    <div class="space-y-4">
+                        <h3 class="font-semibold text-highlighted">
+                            {{ $t('Background jobs') }}
+                        </h3>
+                        <ul
+                            v-if="diagnostics.background_jobs.length"
+                            class="divide-y divide-muted"
+                        >
+                            <li
+                                v-for="job in diagnostics.background_jobs"
+                                :key="job.id"
+                                class="space-y-3 py-4 first:pt-0 last:pb-0"
+                            >
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-2"
+                                >
+                                    <span
+                                        class="text-sm font-medium text-highlighted"
+                                    >
+                                        {{ job.type }} #{{ job.id }}
+                                    </span>
+                                    <UBadge
+                                        :color="
+                                            backgroundStatusColor(job.status)
+                                        "
+                                        variant="subtle"
+                                        :label="job.status"
+                                    />
+                                </div>
+                                <dl
+                                    class="grid gap-2 text-xs text-muted sm:grid-cols-2"
+                                >
+                                    <div>
+                                        <dt class="inline">
+                                            {{ $t('Attempts') }}:
+                                        </dt>
+                                        <dd class="inline">
+                                            {{ job.attempts }}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt class="inline">
+                                            {{ $t('Queued') }}:
+                                        </dt>
+                                        <dd class="inline">
+                                            {{ formatDate(job.queued_at) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p
+                                    v-if="job.progress"
+                                    class="text-sm text-muted"
+                                >
+                                    {{ job.progress }}
+                                </p>
+                                <div
+                                    v-if="
+                                        job.failure_code || job.failure_message
+                                    "
+                                    class="space-y-1 text-sm"
+                                >
+                                    <p
+                                        v-if="job.failure_code"
+                                        class="text-error"
+                                    >
+                                        {{ job.failure_code }}
+                                    </p>
+                                    <p
+                                        v-if="job.failure_message"
+                                        class="text-muted"
+                                    >
+                                        {{ job.failure_message }}
+                                    </p>
+                                </div>
+                            </li>
+                        </ul>
+                        <p v-else class="text-sm text-muted">
+                            {{ $t('No background jobs recorded.') }}
+                        </p>
+                    </div>
+                </UCard>
+
+                <UCard v-for="section in webhookSections" :key="section.key">
+                    <div class="space-y-4">
+                        <h3 class="font-semibold text-highlighted">
+                            {{ section.title }}
+                        </h3>
+                        <ul
+                            v-if="section.receipts.length"
+                            class="divide-y divide-muted"
+                        >
+                            <li
+                                v-for="receipt in section.receipts"
+                                :key="receipt.id"
+                                class="space-y-3 py-4 first:pt-0 last:pb-0"
+                            >
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-2"
+                                >
+                                    <span
+                                        class="text-sm font-medium text-highlighted"
+                                    >
+                                        {{ receipt.type }}
+                                    </span>
+                                    <UBadge
+                                        :color="receiptColor(receipt)"
+                                        variant="subtle"
+                                        :label="receipt.processing_state"
+                                    />
+                                </div>
+                                <p
+                                    class="font-mono text-xs break-all text-muted"
+                                >
+                                    {{ receipt.provider_event_id }}
+                                </p>
+                                <dl
+                                    class="grid gap-2 text-xs text-muted sm:grid-cols-2"
+                                >
+                                    <div>
+                                        <dt class="inline">
+                                            {{ $t('Attempt') }}:
+                                        </dt>
+                                        <dd class="inline">
+                                            {{
+                                                receipt.delivery_attempt ?? '—'
+                                            }}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt class="inline">
+                                            {{ $t('Received') }}:
+                                        </dt>
+                                        <dd class="inline">
+                                            {{
+                                                formatDate(receipt.received_at)
+                                            }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p
+                                    v-if="receipt.processing_error"
+                                    class="text-sm text-error"
+                                >
+                                    {{ receipt.processing_error }}
+                                </p>
+                            </li>
+                        </ul>
+                        <p v-else class="text-sm text-muted">
+                            {{ $t('No webhook receipts recorded.') }}
+                        </p>
+                    </div>
                 </UCard>
             </div>
         </div>

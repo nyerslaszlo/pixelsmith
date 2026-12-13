@@ -4,6 +4,7 @@ use App\Enums\BackgroundJobStatus;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
+use App\Models\WebhookEvent;
 use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
@@ -90,6 +91,66 @@ test('Generation Detail hides another user\'s record but allows an administrator
         ->assertInertia(fn (Assert $page) => $page
             ->component('Generations/Show')
             ->where('generation.uuid', $generation->uuid)
+        );
+});
+
+test('only administrators receive ownership job and webhook diagnostics', function () {
+    $owner = User::factory()->create();
+    $generation = Generation::factory()->for($owner)->create([
+        'provider_error_code' => 'internal_error',
+    ]);
+    BackgroundJob::factory()->for($generation)->for($owner)->create([
+        'status' => BackgroundJobStatus::Failed,
+        'failure_code' => 'provider_request_failed',
+        'failure_message' => 'Sanitized submission failure',
+    ]);
+    WebhookEvent::create([
+        'provider_event_id' => 'evt_admin_receipt',
+        'type' => 'generation.failed',
+        'generation_id' => $generation->id,
+        'payload' => ['signature' => 'not-for-admin-props'],
+        'signature_timestamp' => now(),
+        'delivery_attempt' => 2,
+        'processing_state' => 'terminal_conflict',
+        'processing_error' => 'Sanitized webhook conflict',
+        'received_at' => now(),
+        'processed_at' => now(),
+    ]);
+    WebhookEvent::create([
+        'provider_event_id' => 'evt_unknown_admin_receipt',
+        'type' => 'generation.succeeded',
+        'generation_id' => null,
+        'payload' => ['data' => []],
+        'signature_timestamp' => now(),
+        'delivery_attempt' => 1,
+        'processing_state' => 'unknown_generation',
+        'processing_error' => 'Sanitized unknown generation',
+        'received_at' => now(),
+        'processed_at' => now(),
+    ]);
+
+    actingAs($owner)
+        ->get(route('generations.show', $generation))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('diagnostics')
+            ->missing('generation.provider_error_code')
+        );
+
+    actingAs(User::factory()->admin()->create())
+        ->get(route('generations.show', $generation))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('diagnostics.owner.email', $owner->email)
+            ->where('diagnostics.provider_error_code', 'internal_error')
+            ->where('diagnostics.background_jobs.0.failure_code', 'provider_request_failed')
+            ->where('diagnostics.background_jobs.0.failure_message', 'Sanitized submission failure')
+            ->where('diagnostics.webhook_events.0.provider_event_id', 'evt_admin_receipt')
+            ->where('diagnostics.webhook_events.0.processing_state', 'terminal_conflict')
+            ->where('diagnostics.webhook_events.0.processing_error', 'Sanitized webhook conflict')
+            ->missing('diagnostics.webhook_events.0.payload')
+            ->where('diagnostics.unmatched_webhook_events.0.provider_event_id', 'evt_unknown_admin_receipt')
+            ->where('diagnostics.unmatched_webhook_events.0.processing_error', 'Sanitized unknown generation')
         );
 });
 

@@ -3,11 +3,13 @@
 namespace App\Generations;
 
 use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdated;
 use App\Models\Generation;
 use App\Pricing\GenerationPricingCalculator;
 use App\Pricing\TokenRates;
 use App\Pricing\TokenUsage;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class MergeProviderGeneration
@@ -19,12 +21,12 @@ class MergeProviderGeneration
      *
      * @param  array<string, mixed>  $payload
      */
-    public function apply(Generation $generation, array $payload): Generation
+    public function apply(Generation $generation, array $payload, bool $authoritative = false): Generation
     {
         $payload = Validator::make($payload, $this->rules())->validate();
         $incoming = GenerationStatus::from($payload['status']);
 
-        if ($generation->status->isTerminal() || $incoming->rank() < $generation->status->rank()) {
+        if (! $authoritative && ($generation->status->isTerminal() || $incoming->rank() < $generation->status->rank())) {
             return $generation;
         }
 
@@ -61,6 +63,10 @@ class MergeProviderGeneration
         }
 
         $generation->save();
+
+        if ($generation->wasChanged()) {
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
+        }
 
         return $generation;
     }

@@ -17,6 +17,37 @@ export type GenerationJob = {
     finished_at: string | null;
 };
 
+export type AdminBackgroundJob = GenerationJob & {
+    id: number;
+    attempts: number;
+    failure_code: string | null;
+    failure_message: string | null;
+    failed_at: string | null;
+};
+
+export type WebhookReceipt = {
+    id: number;
+    provider_event_id: string;
+    type: string;
+    processing_state: 'processed' | 'unknown_generation' | 'terminal_conflict';
+    processing_error: string | null;
+    delivery_attempt: number | null;
+    signature_timestamp: string;
+    received_at: string;
+    processed_at: string | null;
+};
+
+export type GenerationDiagnostics = {
+    owner: {
+        name: string;
+        email: string;
+    };
+    provider_error_code: string | null;
+    background_jobs: AdminBackgroundJob[];
+    webhook_events: WebhookReceipt[];
+    unmatched_webhook_events: WebhookReceipt[];
+};
+
 export type Generation = {
     uuid: string;
     prompt: string;
