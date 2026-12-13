@@ -1,11 +1,23 @@
 <?php
 
+use App\Http\Controllers\Admin\PricingController;
+use App\Http\Controllers\GenerationController;
+use App\Http\Controllers\GenerationQuoteController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
+    Route::post('generations/quote', GenerationQuoteController::class)
+        ->name('generations.quote')
+        ->middleware('throttle:generation-quotes');
+});
+
+Route::middleware(['auth', 'verified', 'can:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('pricing', [PricingController::class, 'edit'])->name('pricing.edit');
+    Route::patch('pricing', [PricingController::class, 'update'])->name('pricing.update');
 });
 
 require __DIR__.'/settings.php';
