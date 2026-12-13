@@ -3,6 +3,7 @@
 namespace App\Generations;
 
 use App\Enums\BackgroundJobType;
+use App\Events\GenerationUpdated;
 use App\Jobs\SubmitGeneration as SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\Generation;
@@ -65,7 +66,10 @@ class SubmitGeneration
                 'queued_at' => now(),
             ]);
 
-            DB::afterCommit(fn () => SubmitGenerationJob::dispatch($backgroundJob->id));
+            DB::afterCommit(function () use ($backgroundJob, $generation): void {
+                SubmitGenerationJob::dispatch($backgroundJob->id);
+                GenerationUpdated::dispatch($generation);
+            });
 
             return $generation;
         });

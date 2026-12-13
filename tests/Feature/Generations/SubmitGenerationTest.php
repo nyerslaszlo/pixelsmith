@@ -2,6 +2,7 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
 use App\Jobs\ReconcileGeneration;
 use App\Jobs\SubmitGeneration;
@@ -13,6 +14,7 @@ use App\Pixelforge\PixelforgeClient;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -80,7 +82,7 @@ function submissionInput(): array
     ];
 }
 
-test('repeated submissions return one snapshotted generation and dispatch one job after commit', function () {
+test('repeated submissions return one snapshotted generation and dispatch one job and broadcast after commit', function () {
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
     ]);
@@ -88,6 +90,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     $input = submissionInput();
+    Event::fake([GenerationUpdated::class]);
 
     actingAs($user)->post(route('generations.store'), $input)
         ->assertRedirect();
@@ -115,6 +118,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     expect(Generation::query()->count())->toBe(1)
         ->and(BackgroundJob::query()->count())->toBe(1);
     Queue::assertPushed(SubmitGeneration::class, 1);
+    Event::assertDispatchedTimes(GenerationUpdated::class, 1);
     Http::assertSentCount(1);
 });
 

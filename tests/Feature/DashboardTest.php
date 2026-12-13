@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\GenerationStatus;
+use App\Models\Generation;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));
@@ -13,4 +16,42 @@ test('authenticated users can visit the dashboard', function () {
 
     $response = $this->get(route('dashboard'));
     $response->assertOk();
+});
+
+test('Dashboard shows useful recent status for only the current user generations', function () {
+    $user = User::factory()->create();
+    $processing = Generation::factory()->for($user)->create([
+        'prompt' => 'An active lighthouse painting',
+        'status' => GenerationStatus::Processing,
+        'stalled' => true,
+        'created_at' => '2026-01-01 10:00:00',
+    ]);
+    $failed = Generation::factory()->for($user)->create([
+        'prompt' => 'A completed mountain painting',
+        'status' => GenerationStatus::Failed,
+        'actual_provider_cost' => '0.000000000',
+        'actual_user_charge' => '0.000000000',
+        'created_at' => '2026-01-02 10:00:00',
+    ]);
+    Generation::factory()->create([
+        'prompt' => 'Another user private painting',
+        'created_at' => '2026-01-03 10:00:00',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->count('recentGenerations', 2)
+            ->where('recentGenerations.0.uuid', $failed->uuid)
+            ->where('recentGenerations.0.status', 'failed')
+            ->where('recentGenerations.0.actual_user_charge', '0.000000000')
+            ->where('recentGenerations.1.uuid', $processing->uuid)
+            ->where('recentGenerations.1.status', 'processing')
+            ->where('recentGenerations.1.stalled', true)
+            ->where('recentGenerations.1.prompt', 'An active lighthouse painting')
+            ->missing('recentGenerations.0.user_id')
+            ->missing('recentGenerations.0.submission_uuid')
+        );
 });

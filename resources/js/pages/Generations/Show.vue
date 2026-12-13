@@ -1,14 +1,28 @@
 <script setup lang="ts">
-import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { Head, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
+import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
+import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { index, show } from '@/routes/generations';
 import { create as retry } from '@/routes/generations/retry';
-import type { Generation, GenerationStatus, WebhookReceipt } from '@/types';
+import type { Generation, WebhookReceipt } from '@/types';
 
 const props = defineProps<{
     generation: Generation;
 }>();
+
+const user = usePage().props.auth.user;
+
+useGenerationLiveProps({
+    channel:
+        user.role === 'admin'
+            ? 'admin.generations'
+            : `generations.${props.generation.uuid}`,
+    props: ['generation'],
+    active: () => ['queued', 'processing'].includes(props.generation.status),
+    generationUuid: () => props.generation.uuid,
+});
 
 setLayoutProps({
     breadcrumbs: [
@@ -151,16 +165,6 @@ function receiptColor(
 
     return 'warning';
 }
-
-function statusColor(
-    status: GenerationStatus,
-): 'success' | 'error' | 'info' | 'warning' {
-    if (status === 'succeeded') return 'success';
-    if (status === 'failed') return 'error';
-    if (status === 'processing') return 'info';
-
-    return 'warning';
-}
 </script>
 
 <template>
@@ -177,24 +181,10 @@ function statusColor(
         />
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-                <UBadge
-                    :color="statusColor(generation.status)"
-                    variant="subtle"
-                    :label="
-                        $t(
-                            generation.status.charAt(0).toUpperCase() +
-                                generation.status.slice(1),
-                        )
-                    "
-                />
-                <UBadge
-                    v-if="generation.stalled"
-                    color="warning"
-                    variant="soft"
-                    :label="$t('Taking longer than expected')"
-                />
-            </div>
+            <GenerationStatusBadges
+                :status="generation.status"
+                :stalled="generation.stalled"
+            />
             <div class="flex flex-wrap items-center gap-2">
                 <UButton
                     v-if="generation.can_retry"

@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
@@ -46,6 +47,7 @@ class SubmitGeneration implements ShouldQueue
                 'queue_uuid' => $this->job?->uuid(),
                 'available_at' => now()->addSeconds($delay),
             ]);
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($backgroundJob->generation));
             $this->release($delay);
 
             return;
@@ -65,6 +67,7 @@ class SubmitGeneration implements ShouldQueue
             $generation->update([
                 'submitted_at' => $generation->submitted_at ?? now(),
             ]);
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
         });
 
         try {
@@ -115,6 +118,10 @@ class SubmitGeneration implements ShouldQueue
                 'progress' => null,
                 'finished_at' => now(),
             ]);
+
+            if (! $generation->wasChanged()) {
+                DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
+            }
         });
     }
 
@@ -135,6 +142,7 @@ class SubmitGeneration implements ShouldQueue
             'failure_message' => 'The shared authenticated Pixelforge request limit was reached before the provider call.',
             'available_at' => now()->addSeconds($delay),
         ]);
+        DB::afterCommit(fn () => GenerationUpdated::dispatch($backgroundJob->generation));
 
         $this->release($delay);
     }
@@ -171,6 +179,8 @@ class SubmitGeneration implements ShouldQueue
             if ($failure->ambiguous && ! $generation->status->isTerminal()) {
                 $generation->update(['stalled' => true]);
             }
+
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
         });
 
         $this->release($delay);
@@ -194,6 +204,8 @@ class SubmitGeneration implements ShouldQueue
             ]);
 
             if ($generation->status->isTerminal()) {
+                DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
+
                 return;
             }
 
@@ -206,6 +218,7 @@ class SubmitGeneration implements ShouldQueue
                 'actual_user_charge' => '0.000000000',
                 'completed_at' => now(),
             ]);
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
         });
     }
 
@@ -251,6 +264,8 @@ class SubmitGeneration implements ShouldQueue
                 ]);
                 DB::afterCommit(fn () => self::dispatch($recovery->id)->delay($delay));
             }
+
+            DB::afterCommit(fn () => GenerationUpdated::dispatch($backgroundJob->generation));
         });
 
         Log::error('Generation submission job failed unexpectedly.', [

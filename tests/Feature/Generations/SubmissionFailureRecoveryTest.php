@@ -2,11 +2,13 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
 use App\Jobs\ReconcileGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\BackgroundJob;
 use App\Pixelforge\PixelforgeClient;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -49,6 +51,7 @@ test('an ambiguous network failure retries with exponential backoff without chan
         'https://pixelforge.promptedit.dev/v1/generations' => Http::failedConnection(),
     ]);
     $backgroundJob = BackgroundJob::factory()->create();
+    Event::fake([GenerationUpdated::class]);
 
     $job = runSubmissionJob($backgroundJob);
 
@@ -63,6 +66,10 @@ test('an ambiguous network failure retries with exponential backoff without chan
         ->and($backgroundJob->generation->stalled)->toBeTrue()
         ->and($backgroundJob->generation->completed_at)->toBeNull();
     Http::assertSentCount(1);
+    Event::assertDispatched(GenerationUpdated::class, function (GenerationUpdated $event) use ($backgroundJob): bool {
+        return $event->generation->is($backgroundJob->generation)
+            && $event->generation->stalled;
+    });
 });
 
 test('transient provider rejections respect Retry-After without exposing provider messages', function (string $code, int $status) {
