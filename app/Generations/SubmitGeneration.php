@@ -24,7 +24,7 @@ class SubmitGeneration
         private GenerationPricingCalculator $calculator,
     ) {}
 
-    public function handle(User $user, GenerationInput $input, string $submissionUuid): Generation
+    public function handle(User $user, GenerationInput $input, string $submissionUuid, ?Generation $retryOf = null): Generation
     {
         $existing = $this->existing($user, $submissionUuid);
 
@@ -46,7 +46,7 @@ class SubmitGeneration
             ]);
         }
 
-        return DB::transaction(function () use ($user, $input, $submissionUuid, $quote): Generation {
+        return DB::transaction(function () use ($user, $input, $submissionUuid, $quote, $retryOf): Generation {
             ApplicationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
@@ -58,7 +58,7 @@ class SubmitGeneration
 
             $this->ensureWithinGenerationLimits($user);
 
-            $generation = $this->create($user, $input, $submissionUuid, $quote);
+            $generation = $this->create($user, $input, $submissionUuid, $quote, $retryOf);
             $backgroundJob = $generation->backgroundJobs()->create([
                 'user_id' => $user->id,
                 'type' => BackgroundJobType::Submission,
@@ -135,11 +135,12 @@ class SubmitGeneration
             ->first();
     }
 
-    private function create(User $user, GenerationInput $input, string $submissionUuid, GenerationQuote $quote): Generation
+    private function create(User $user, GenerationInput $input, string $submissionUuid, GenerationQuote $quote, ?Generation $retryOf): Generation
     {
         return Generation::create([
             'uuid' => Str::uuid()->toString(),
             'user_id' => $user->id,
+            'retry_of_generation_id' => $retryOf?->id,
             'submission_uuid' => $submissionUuid,
             'prompt' => $input->prompt,
             'size' => $input->size,

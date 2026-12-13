@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
 import Heading from '@/components/Heading.vue';
 import { create, store } from '@/routes/generations';
+import { store as retryStore } from '@/routes/generations/retry';
 import type { GenerationQuote } from '@/types';
 
 type QuoteForm = {
@@ -18,6 +19,13 @@ const props = defineProps<{
     sizes: string[];
     qualities: string[];
     maximumReferenceImages: number;
+    retryOf?: {
+        uuid: string;
+        prompt: string;
+        size: string;
+        quality: string;
+        reference_images: string[];
+    };
 }>();
 
 defineOptions({
@@ -32,10 +40,10 @@ defineOptions({
 });
 
 const quoteRequest = useHttp<QuoteForm, GenerationQuote>({
-    prompt: '',
-    size: props.sizes[0],
-    quality: props.qualities[1],
-    reference_images: [],
+    prompt: props.retryOf?.prompt ?? '',
+    size: props.retryOf?.size ?? props.sizes[0],
+    quality: props.retryOf?.quality ?? props.qualities[1],
+    reference_images: [...(props.retryOf?.reference_images ?? [])],
 });
 const quote = ref<GenerationQuote | null>(null);
 const pricingUnavailable = ref(false);
@@ -108,7 +116,7 @@ function submitGeneration(): void {
 
     submissionErrors.value = {};
     router.post(
-        store.url(),
+        props.retryOf ? retryStore.url(props.retryOf.uuid) : store.url(),
         {
             prompt: quoteRequest.prompt,
             size: quoteRequest.size,
@@ -206,10 +214,31 @@ onUnmounted(() => {
 
     <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
         <UPageHeader
-            :title="$t('Generate an image')"
+            :title="
+                retryOf
+                    ? $t('Retry with a fresh quote')
+                    : $t('Generate an image')
+            "
+            :description="
+                retryOf
+                    ? $t(
+                          'Review the previous inputs and current pricing before confirming a new generation.',
+                      )
+                    : $t(
+                          'Configure your request and review the server-calculated charge before you submit.',
+                      )
+            "
+        />
+
+        <UAlert
+            v-if="retryOf"
+            color="info"
+            variant="soft"
+            icon="i-lucide-history"
+            :title="$t('This creates a linked new generation')"
             :description="
                 $t(
-                    'Configure your request and review the server-calculated charge before you submit.',
+                    'The failed generation, its quote, charges and event history will remain unchanged. A fresh idempotency identity will be used when you explicitly confirm below.',
                 )
             "
         />
@@ -468,7 +497,11 @@ onUnmounted(() => {
                         :disabled="!quote || submitting"
                         :loading="submitting"
                         icon="i-lucide-sparkles"
-                        :label="$t('Generate image')"
+                        :label="
+                            retryOf
+                                ? $t('Confirm retry at current price')
+                                : $t('Generate image')
+                        "
                         block
                         @click="submitGeneration"
                     />

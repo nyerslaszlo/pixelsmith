@@ -29,6 +29,8 @@ class GenerationResource extends JsonResource
             'status' => $this->status->value,
             'stalled' => $this->stalled,
             'failure' => $this->publicFailure(),
+            'can_retry' => $this->resource->isRetryEligible()
+                && ($request->user()?->can('retry', $this->resource) ?? false),
             'diagnostics' => $this->when(
                 $this->includeDiagnostics && ($request->user()?->can('viewDiagnostics', $this->resource) ?? false),
                 fn (): array => $this->diagnostics(),
