@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\GenerationQuality;
-use App\Enums\GenerationSize;
+use App\Generations\GenerationFormOptions;
 use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Http\Resources\GenerationResource;
@@ -49,23 +48,20 @@ class GenerationController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(GenerationFormOptions $options): Response
     {
-        return Inertia::render('Generate', [
-            'sizes' => array_map(fn (GenerationSize $size): string => $size->value, GenerationSize::cases()),
-            'qualities' => array_map(fn (GenerationQuality $quality): string => $quality->value, GenerationQuality::cases()),
-            'maximumReferenceImages' => 4,
-        ]);
+        return Inertia::render('Generate', $options->toArray());
     }
 
     public function store(StoreGenerationRequest $request, SubmitGeneration $submit): RedirectResponse
     {
-        /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string} $input */
+        /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string, quote_token: string} $input */
         $input = $request->validated();
         $generation = $submit->handle(
             $request->user(),
             GenerationInput::fromArray($input),
             $input['submission_uuid'],
+            $input['quote_token'],
         );
 
         return redirect()->route('generations.show', $generation);

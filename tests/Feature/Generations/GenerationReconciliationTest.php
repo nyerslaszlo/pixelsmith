@@ -16,7 +16,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
 
-/** @return array<string, mixed> */
+/** @return array{id: string, object: string, status: string, rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, image_url: string|null, image_url_expires_at: string|null, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens: int}|null, error: array{code: string}|null, created_at: string, started_at: string|null, completed_at: string|null} */
 function reconciliationProviderPayload(string $status = 'queued'): array
 {
     return [
@@ -318,6 +318,40 @@ test('authoritative conflict recovery recalculates success charges from retrieve
         ->and($generation->actual_user_charge)->toBe('0.381887500')
         ->and($backgroundJob->refresh()->status)->toBe(BackgroundJobStatus::Completed);
     Queue::assertNothingPushed();
+});
+
+test('a failed reconciliation job preserves diagnostics and schedules nonterminal recovery', function () {
+    $this->freezeTime();
+    Queue::fake([ReconcileGeneration::class]);
+    $generation = Generation::factory()->create([
+        'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
+        'status' => GenerationStatus::Processing,
+        'accepted_at' => now(),
+    ]);
+    $backgroundJob = BackgroundJob::factory()->for($generation)->for($generation->user)->create([
+        'type' => BackgroundJobType::Reconciliation,
+        'status' => BackgroundJobStatus::Running,
+        'started_at' => now(),
+    ]);
+
+    (new ReconcileGeneration($backgroundJob->id, poll: 3))->failed(new RuntimeException('Sensitive database details'));
+
+    $backgroundJob->refresh();
+    $recovery = BackgroundJob::query()->whereKeyNot($backgroundJob->id)->sole();
+    expect($backgroundJob->status)->toBe(BackgroundJobStatus::Failed)
+        ->and($backgroundJob->failure_code)->toBe('provider_reconciliation_failed')
+        ->and($backgroundJob->failure_message)->toBe('The authoritative provider retrieval did not complete successfully.')
+        ->and($backgroundJob->failure_message)->not->toContain('Sensitive database details')
+        ->and($backgroundJob->failed_at)->not->toBeNull()
+        ->and($recovery->type)->toBe(BackgroundJobType::Reconciliation)
+        ->and($recovery->status)->toBe(BackgroundJobStatus::Pending)
+        ->and($recovery->available_at?->timestamp)->toBeGreaterThanOrEqual(now()->addSeconds(55)->timestamp)
+        ->and($recovery->available_at?->timestamp)->toBeLessThanOrEqual(now()->addSeconds(65)->timestamp)
+        ->and($generation->refresh()->status)->toBe(GenerationStatus::Processing);
+    Queue::assertPushed(ReconcileGeneration::class, fn (ReconcileGeneration $job): bool => $job->backgroundJobId === $recovery->id
+        && $job->poll === 4
+        && $job->delay >= 55
+        && $job->delay <= 65);
 });
 
 test('a transient retrieval response retains non-terminal work and schedules another attempt', function () {

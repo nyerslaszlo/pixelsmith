@@ -9,7 +9,15 @@ use App\Models\WebhookEvent;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin Generation */
+/**
+ * @mixin Generation
+ *
+ * @phpstan-type EstimateArray array{tokens: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int}, provider_cost: string, user_charge: string}
+ * @phpstan-type WebhookDiagnosticArray array{id: int, provider_event_id: string, type: string, processing_state: string, processing_error: string|null, delivery_attempt: int|null, signature_timestamp: string, received_at: string, processed_at: string|null}
+ * @phpstan-type JobDiagnosticArray array{type: string, status: string, queue_uuid: string|null, attempts: int, progress: string|null, failure_code: string|null, failure_message: string|null, queued_at: string, available_at: string|null, started_at: string|null, last_attempt_at: string|null, finished_at: string|null, failed_at: string|null}
+ * @phpstan-type DiagnosticsArray array{owner: array{name: string, email: string}, provider_id: string|null, provider_error_code: string|null, actual_provider_cost: string|null, webhook_events: array<int, WebhookDiagnosticArray>, unmatched_webhook_events: array<int, WebhookDiagnosticArray>, jobs: array<int, JobDiagnosticArray>}
+ * @phpstan-type GenerationArray array{uuid: string, prompt: string, size: string, quality: string, reference_images: list<string>, status: string, stalled: bool, failure: array{type: string}|null, can_retry: bool, diagnostics: DiagnosticsArray|\Illuminate\Http\Resources\MissingValue, quote: array{rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, markup_percentage: string, estimates: array{minimum: EstimateArray, nominal: EstimateArray, maximum: EstimateArray}}, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens?: int}|null, actual_user_charge: string|null, image_url: string|null, image_url_expires_at: string|null, provider_created_at: string|null, provider_started_at: string|null, provider_completed_at: string|null, accepted_at: string|null, completed_at: string|null, created_at: string, retry_of_uuid: string|null, job: array{type: string, status: string, progress: string|null, queued_at: string, available_at: string|null, started_at: string|null, finished_at: string|null}|null}
+ */
 class GenerationResource extends JsonResource
 {
     public function __construct(mixed $resource, private bool $includeDiagnostics = false)
@@ -17,7 +25,7 @@ class GenerationResource extends JsonResource
         parent::__construct($resource);
     }
 
-    /** @return array<string, mixed> */
+    /** @return GenerationArray */
     public function toArray(Request $request): array
     {
         return [
@@ -45,7 +53,6 @@ class GenerationResource extends JsonResource
                 ],
             ],
             'usage' => $this->usage,
-            'actual_provider_cost' => $this->actual_provider_cost,
             'actual_user_charge' => $this->actual_user_charge,
             'image_url' => $this->image_url,
             'image_url_expires_at' => $this->image_url_expires_at?->toJSON(),
@@ -95,7 +102,7 @@ class GenerationResource extends JsonResource
         return ['type' => $type];
     }
 
-    /** @return array<string, mixed> */
+    /** @return DiagnosticsArray */
     private function diagnostics(): array
     {
         return [
@@ -105,6 +112,7 @@ class GenerationResource extends JsonResource
             ],
             'provider_id' => $this->provider_id,
             'provider_error_code' => $this->provider_error_code,
+            'actual_provider_cost' => $this->actual_provider_cost,
             'webhook_events' => $this->webhookEvents
                 ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
                 ->values()
@@ -131,18 +139,18 @@ class GenerationResource extends JsonResource
                 'last_attempt_at' => $job->last_attempt_at?->toJSON(),
                 'finished_at' => $job->finished_at?->toJSON(),
                 'failed_at' => $job->failed_at?->toJSON(),
-            ])->all(),
+            ])->values()->all(),
         ];
     }
 
-    /** @return array<string, mixed> */
+    /** @return WebhookDiagnosticArray */
     private function webhookDiagnostic(WebhookEvent $event): array
     {
         return [
             'id' => $event->id,
             'provider_event_id' => $event->provider_event_id,
             'type' => $event->type,
-            'processing_state' => $event->processing_state,
+            'processing_state' => $event->processing_state->value,
             'processing_error' => $event->processing_error,
             'delivery_attempt' => $event->delivery_attempt,
             'signature_timestamp' => $event->signature_timestamp->toJSON(),
@@ -151,11 +159,14 @@ class GenerationResource extends JsonResource
         ];
     }
 
-    /** @return array{tokens: array<string, int>, provider_cost: string, user_charge: string} */
+    /** @return EstimateArray */
     private function estimate(string $estimate): array
     {
+        /** @var array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int} $tokens */
+        $tokens = $this->resource->getAttribute($estimate.'_tokens');
+
         return [
-            'tokens' => $this->resource->getAttribute($estimate.'_tokens'),
+            'tokens' => $tokens,
             'provider_cost' => $this->resource->getAttribute($estimate.'_provider_cost'),
             'user_charge' => $this->resource->getAttribute($estimate.'_user_charge'),
         ];

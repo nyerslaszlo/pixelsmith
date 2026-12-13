@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\GenerationQuality;
-use App\Enums\GenerationSize;
+use App\Generations\GenerationFormOptions;
 use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Models\Generation;
@@ -22,7 +21,7 @@ class GenerationRetryController extends Controller
         $generation->load('latestBackgroundJob');
         abort_unless($generation->isRetryEligible(), 404);
 
-        /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string} $input */
+        /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string, quote_token: string} $input */
         $input = $request->validated();
 
         if ($input['submission_uuid'] === $generation->submission_uuid) {
@@ -35,22 +34,21 @@ class GenerationRetryController extends Controller
             $request->user(),
             GenerationInput::fromArray($input),
             $input['submission_uuid'],
+            $input['quote_token'],
             $generation,
         );
 
         return redirect()->route('generations.show', $retry);
     }
 
-    public function create(Request $request, Generation $generation): Response
+    public function create(Request $request, Generation $generation, GenerationFormOptions $options): Response
     {
         abort_unless($request->user()->can('retry', $generation), 404);
         $generation->load('latestBackgroundJob');
         abort_unless($generation->isRetryEligible(), 404);
 
         return Inertia::render('Generate', [
-            'sizes' => array_map(fn (GenerationSize $size): string => $size->value, GenerationSize::cases()),
-            'qualities' => array_map(fn (GenerationQuality $quality): string => $quality->value, GenerationQuality::cases()),
-            'maximumReferenceImages' => 4,
+            ...$options->toArray(),
             'retryOf' => [
                 'uuid' => $generation->uuid,
                 'prompt' => $generation->prompt,

@@ -6,6 +6,7 @@ use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
 use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
+use App\Jobs\Concerns\InteractsWithPixelforgeJobs;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Pixelforge\PixelforgeClient;
@@ -22,7 +23,7 @@ use Throwable;
 
 class ReconcileGeneration implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithPixelforgeJobs, InteractsWithQueue, Queueable, SerializesModels;
 
     public function __construct(
         public int $backgroundJobId,
@@ -72,14 +73,7 @@ class ReconcileGeneration implements ShouldQueue
         try {
             $response = $client->retrieveGeneration((string) $backgroundJob->generation->provider_id);
         } catch (PixelforgeOutboundRateLimited $exception) {
-            $backgroundJob->update([
-                'status' => BackgroundJobStatus::Pending,
-                'progress' => 'Waiting for shared provider request capacity.',
-                'failure_code' => 'application_outbound_limit',
-                'failure_message' => 'The shared authenticated Pixelforge request limit was reached before the provider call.',
-                'available_at' => now()->addSeconds($exception->retryAfter),
-            ]);
-            $this->release($exception->retryAfter);
+            $this->waitForOutboundCapacity($backgroundJob, $exception->retryAfter);
 
             return;
         } catch (ConnectionException) {
@@ -128,14 +122,6 @@ class ReconcileGeneration implements ShouldQueue
         });
     }
 
-    private function recordProviderAttempt(BackgroundJob $backgroundJob): void
-    {
-        $backgroundJob->update([
-            'attempts' => $backgroundJob->attempts + 1,
-            'last_attempt_at' => now(),
-        ]);
-    }
-
     private function retryRetrieval(
         BackgroundJob $backgroundJob,
         string $failureCode,
@@ -178,12 +164,27 @@ class ReconcileGeneration implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        BackgroundJob::query()->whereKey($this->backgroundJobId)->update([
-            'status' => BackgroundJobStatus::Failed->value,
-            'failure_code' => 'provider_reconciliation_failed',
-            'failure_message' => 'The authoritative provider retrieval did not complete successfully.',
-            'failed_at' => now(),
-            'finished_at' => now(),
-        ]);
+        $backgroundJob = BackgroundJob::query()->with('generation')->findOrFail($this->backgroundJobId);
+        $delay = $this->nextDelay();
+
+        DB::transaction(function () use ($backgroundJob, $delay): void {
+            $generation = Generation::query()
+                ->whereKey($backgroundJob->generation_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $backgroundJob->update([
+                'status' => BackgroundJobStatus::Failed,
+                'progress' => null,
+                'failure_code' => 'provider_reconciliation_failed',
+                'failure_message' => 'The authoritative provider retrieval did not complete successfully.',
+                'available_at' => null,
+                'failed_at' => now(),
+                'finished_at' => now(),
+            ]);
+
+            if (! $generation->status->isTerminal()) {
+                self::schedule($generation, $delay, $this->poll + 1);
+            }
+        });
     }
 }

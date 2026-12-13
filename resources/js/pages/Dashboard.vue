@@ -2,6 +2,7 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
+import { displayDecimal, formatDate } from '@/lib/format';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { dashboard } from '@/routes';
 import { create, index, show } from '@/routes/generations';
@@ -30,19 +31,6 @@ defineOptions({
         ],
     },
 });
-
-function displayDecimal(amount: string): string {
-    return amount.includes('.')
-        ? amount.replace(/0+$/, '').replace(/\.$/, '')
-        : amount;
-}
-
-function formatDate(value: string): string {
-    return new Intl.DateTimeFormat('en', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(new Date(value));
-}
 </script>
 
 <template>

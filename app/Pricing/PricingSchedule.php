@@ -5,11 +5,17 @@ namespace App\Pricing;
 use App\Enums\GenerationQuality;
 use App\Enums\GenerationSize;
 
+/**
+ * @phpstan-type SizeTokens array{'1024x1024': int, '1536x1024': int, '1024x1536': int}
+ * @phpstan-type OutputTokens array{low: SizeTokens, medium: SizeTokens, high: SizeTokens}
+ * @phpstan-type ReasoningTokens array{low: array{min: int, max: int}, medium: array{min: int, max: int}, high: array{min: int, max: int}}
+ * @phpstan-type PricingPayload array{rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, tokens: array{characters_per_text_token: int, text_token_variance: string|int|float, per_reference_image: int, output: OutputTokens, reasoning: ReasoningTokens}}
+ */
 readonly class PricingSchedule
 {
     /**
-     * @param  array<string, array<string, int>>  $outputTokens
-     * @param  array<string, array{min: int, max: int}>  $reasoningTokens
+     * @param  OutputTokens  $outputTokens
+     * @param  ReasoningTokens  $reasoningTokens
      */
     public function __construct(
         public TokenRates $rates,
@@ -21,26 +27,17 @@ readonly class PricingSchedule
     ) {}
 
     /**
-     * @param  array<string, mixed>  $pricing
+     * @param  PricingPayload  $pricing
      */
     public static function fromArray(array $pricing): self
     {
-        /** @var array<string, mixed> $tokens */
-        $tokens = $pricing['tokens'];
-
-        /** @var array<string, array<string, int>> $output */
-        $output = $tokens['output'];
-
-        /** @var array<string, array{min: int, max: int}> $reasoning */
-        $reasoning = $tokens['reasoning'];
-
         return new self(
             TokenRates::fromArray($pricing['rates']),
-            (int) $tokens['characters_per_text_token'],
-            (string) $tokens['text_token_variance'],
-            (int) $tokens['per_reference_image'],
-            $output,
-            $reasoning,
+            $pricing['tokens']['characters_per_text_token'],
+            (string) $pricing['tokens']['text_token_variance'],
+            $pricing['tokens']['per_reference_image'],
+            $pricing['tokens']['output'],
+            $pricing['tokens']['reasoning'],
         );
     }
 

@@ -13,6 +13,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
+/**
+ * @phpstan-type ProviderGenerationInput array{id?: string, object?: string, status?: string, rates?: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, image_url?: string|null, image_url_expires_at?: string|null, usage?: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens: int}|null, error?: array{code?: string|null, message?: string|null}|null, created_at?: string, started_at?: string|null, completed_at?: string|null, metadata?: array{pixelsmith_generation_uuid?: string}}
+ * @phpstan-type ProviderGeneration array{id: string, object: string, status: string, rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, image_url: string|null, image_url_expires_at: string|null, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens: int}|null, error: array{code?: string|null, message?: string|null}|null, created_at: string, started_at: string|null, completed_at: string|null, metadata?: array{pixelsmith_generation_uuid?: string}}
+ */
 class MergeProviderGeneration
 {
     public function __construct(private GenerationPricingCalculator $calculator) {}
@@ -20,10 +24,11 @@ class MergeProviderGeneration
     /**
      * Apply a provider snapshot to an already locked Generation in the caller's transaction.
      *
-     * @param  array<string, mixed>  $payload
+     * @param  ProviderGenerationInput  $payload
      */
     public function apply(Generation $generation, array $payload, bool $authoritative = false): Generation
     {
+        /** @var ProviderGeneration $payload */
         $payload = Validator::make($payload, $this->rules())->validate();
         $incoming = GenerationStatus::from($payload['status']);
 

@@ -1,57 +1,31 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import { trans } from 'laravel-vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { dashboard } from '@/routes';
-import { edit as editPricing } from '@/routes/admin/pricing';
-import { create, index } from '@/routes/generations';
+import { externalNavigation, mainNavigation } from '@/lib/navigation';
 import type { NavItem } from '@/types';
 
 const page = usePage();
 
-const mainNavItems = computed<NavItem[]>(() => [
-    {
-        title: trans('Dashboard'),
-        href: dashboard(),
-        icon: 'i-lucide-layout-grid',
-    },
-    {
-        title: trans('Generate'),
-        href: create(),
-        icon: 'i-lucide-sparkles',
-    },
-    {
-        title: trans('History'),
-        href: index(),
-        icon: 'i-lucide-history',
-    },
-    ...(page.props.auth.user.role === 'admin'
-        ? [
-              {
-                  title: trans('Pricing settings'),
-                  href: editPricing(),
-                  icon: 'i-lucide-badge-percent',
-              },
-          ]
-        : []),
-]);
+const mainNavItems = computed<NavItem[]>(() =>
+    mainNavigation(page.props.auth.user.role === 'admin').map((item) => ({
+        title: item.label,
+        href: item.to,
+        icon: item.icon,
+    })),
+);
 
-const footerNavItems = computed<NavItem[]>(() => [
-    {
-        title: trans('Repository'),
-        href: 'https://github.com/laravel/vue-starter-kit',
-        icon: 'i-lucide-folder-git-2',
-    },
-    {
-        title: trans('Documentation'),
-        href: 'https://laravel.com/docs/starter-kits#vue',
-        icon: 'i-lucide-book-open',
-    },
-]);
+const footerNavItems = computed<NavItem[]>(() =>
+    externalNavigation().map((item) => ({
+        title: item.label,
+        href: item.to,
+        icon: item.icon,
+    })),
+);
 </script>
 
 <template>

@@ -68,8 +68,8 @@ test('Generation Detail exposes public request quote result and job state to its
             ->where('generation.reference_images', $generation->reference_images)
             ->where('generation.quote.estimates.nominal.provider_cost', '0.009900000')
             ->where('generation.image_url', 'https://pixelforge.example/signed.png')
-            ->where('generation.actual_provider_cost', '0.305510000')
             ->where('generation.actual_user_charge', '0.381887500')
+            ->missing('generation.actual_provider_cost')
             ->where('generation.job.status', 'running')
             ->missing('generation.user_id')
             ->missing('generation.provider_id')
@@ -104,29 +104,18 @@ test('only administrators receive ownership job and webhook diagnostics', functi
         'failure_code' => 'provider_request_failed',
         'failure_message' => 'Sanitized submission failure',
     ]);
-    WebhookEvent::create([
+    WebhookEvent::factory()->for($generation)->terminalConflict()->create([
         'provider_event_id' => 'evt_admin_receipt',
         'type' => 'generation.failed',
-        'generation_id' => $generation->id,
         'payload' => ['signature' => 'not-for-admin-props'],
-        'signature_timestamp' => now(),
         'delivery_attempt' => 2,
-        'processing_state' => 'terminal_conflict',
         'processing_error' => 'Sanitized webhook conflict',
-        'received_at' => now(),
-        'processed_at' => now(),
     ]);
-    WebhookEvent::create([
+    WebhookEvent::factory()->unknownGeneration()->create([
         'provider_event_id' => 'evt_unknown_admin_receipt',
         'type' => 'generation.succeeded',
-        'generation_id' => null,
         'payload' => ['data' => []],
-        'signature_timestamp' => now(),
-        'delivery_attempt' => 1,
-        'processing_state' => 'unknown_generation',
         'processing_error' => 'Sanitized unknown generation',
-        'received_at' => now(),
-        'processed_at' => now(),
     ]);
 
     actingAs($owner)

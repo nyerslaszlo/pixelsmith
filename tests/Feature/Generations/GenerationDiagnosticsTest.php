@@ -18,6 +18,7 @@ test('an administrator sees sanitized provider attempts and background job lifec
     $generation = Generation::factory()->for($owner)->create([
         'provider_id' => 'gen_diagnostic_identifier',
         'provider_error_code' => 'overloaded',
+        'actual_provider_cost' => '0.305510000',
     ]);
     $backgroundJob = BackgroundJob::factory()->for($generation)->for($owner)->create([
         'status' => BackgroundJobStatus::Failed,
@@ -39,6 +40,8 @@ test('an administrator sees sanitized provider attempts and background job lifec
             ->where('generation.diagnostics.owner.email', 'owner@example.com')
             ->where('generation.diagnostics.provider_id', 'gen_diagnostic_identifier')
             ->where('generation.diagnostics.provider_error_code', 'overloaded')
+            ->where('generation.diagnostics.actual_provider_cost', '0.305510000')
+            ->missing('generation.actual_provider_cost')
             ->count('generation.diagnostics.jobs', 1)
             ->where('generation.diagnostics.jobs.0.status', 'failed')
             ->where('generation.diagnostics.jobs.0.queue_uuid', 'e7dd2a5d-90ca-493b-a3fb-8bfa83180adb')

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ProviderCostCast;
 use App\Enums\GenerationQuality;
 use App\Enums\GenerationSize;
 use App\Enums\GenerationStatus;
@@ -30,19 +31,19 @@ use Illuminate\Support\Carbon;
  * @property list<string> $reference_images
  * @property GenerationStatus $status
  * @property bool $stalled
- * @property array<string, string> $quote_rates
- * @property array<string, string>|null $locked_rates
+ * @property array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string} $quote_rates
+ * @property array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}|null $locked_rates
  * @property string $markup_percentage
- * @property array<string, int> $minimum_tokens
- * @property array<string, int> $nominal_tokens
- * @property array<string, int> $maximum_tokens
+ * @property array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int} $minimum_tokens
+ * @property array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int} $nominal_tokens
+ * @property array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int} $maximum_tokens
  * @property string $minimum_provider_cost
  * @property string $nominal_provider_cost
  * @property string $maximum_provider_cost
  * @property string $minimum_user_charge
  * @property string $nominal_user_charge
  * @property string $maximum_user_charge
- * @property array<string, int>|null $usage
+ * @property array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens?: int}|null $usage
  * @property string|null $actual_provider_cost
  * @property string|null $actual_user_charge
  * @property string|null $image_url
@@ -162,14 +163,14 @@ class Generation extends Model
             'minimum_tokens' => 'array',
             'nominal_tokens' => 'array',
             'maximum_tokens' => 'array',
-            'minimum_provider_cost' => 'decimal:9',
-            'nominal_provider_cost' => 'decimal:9',
-            'maximum_provider_cost' => 'decimal:9',
+            'minimum_provider_cost' => ProviderCostCast::class,
+            'nominal_provider_cost' => ProviderCostCast::class,
+            'maximum_provider_cost' => ProviderCostCast::class,
             'minimum_user_charge' => 'decimal:9',
             'nominal_user_charge' => 'decimal:9',
             'maximum_user_charge' => 'decimal:9',
             'usage' => 'array',
-            'actual_provider_cost' => 'decimal:9',
+            'actual_provider_cost' => ProviderCostCast::class,
             'actual_user_charge' => 'decimal:9',
             'image_url_expires_at' => 'datetime',
             'submitted_at' => 'datetime',

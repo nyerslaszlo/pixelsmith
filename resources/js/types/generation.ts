@@ -21,7 +21,11 @@ export type WebhookReceipt = {
     id: number;
     provider_event_id: string;
     type: string;
-    processing_state: 'processed' | 'unknown_generation' | 'terminal_conflict';
+    processing_state:
+        | 'processed'
+        | 'unknown_generation'
+        | 'terminal_conflict'
+        | 'failed';
     processing_error: string | null;
     delivery_attempt: number | null;
     signature_timestamp: string;
@@ -55,6 +59,7 @@ export type GenerationDiagnostics = {
     };
     provider_id: string | null;
     provider_error_code: string | null;
+    actual_provider_cost: string | null;
     jobs: GenerationJobDiagnostics[];
     webhook_events: WebhookReceipt[];
     unmatched_webhook_events: WebhookReceipt[];
@@ -81,7 +86,6 @@ export type Generation = {
         };
     };
     usage: (TokenUsage & { total_tokens?: number }) | null;
-    actual_provider_cost: string | null;
     actual_user_charge: string | null;
     image_url: string | null;
     image_url_expires_at: string | null;

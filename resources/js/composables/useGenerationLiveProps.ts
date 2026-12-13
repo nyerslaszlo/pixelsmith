@@ -17,7 +17,6 @@ type GenerationLivePropsOptions = {
     props: string[];
     active: MaybeRefOrGetter<boolean>;
     generationUuid?: MaybeRefOrGetter<string>;
-    interval?: number;
 };
 
 export function useGenerationLiveProps(options: GenerationLivePropsOptions) {
@@ -51,8 +50,8 @@ export function useGenerationLiveProps(options: GenerationLivePropsOptions) {
         },
     );
 
-    const { polling, start, stop } = usePoll(
-        options.interval ?? 5000,
+    const { start, stop } = usePoll(
+        5000,
         () => ({
             only: options.props,
             showProgress: false,
@@ -76,6 +75,4 @@ export function useGenerationLiveProps(options: GenerationLivePropsOptions) {
     );
 
     onBeforeUnmount(stop);
-
-    return { connectionStatus, polling };
 }

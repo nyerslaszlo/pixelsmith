@@ -12,7 +12,7 @@ readonly class TokenUsage
     ) {}
 
     /**
-     * @param  array<string, mixed>  $usage
+     * @param  array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int}  $usage
      */
     public static function fromArray(array $usage): self
     {

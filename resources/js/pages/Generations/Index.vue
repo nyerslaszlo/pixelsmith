@@ -2,6 +2,7 @@
 import { Head, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
+import { displayDecimal, formatDate } from '@/lib/format';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { create, index, show } from '@/routes/generations';
 import type { PaginatedGenerations } from '@/types';
@@ -24,19 +25,6 @@ defineOptions({
         breadcrumbs: [{ title: trans('History'), href: index() }],
     },
 });
-
-function displayDecimal(amount: string): string {
-    return amount.includes('.')
-        ? amount.replace(/0+$/, '').replace(/\.$/, '')
-        : amount;
-}
-
-function formatDate(value: string): string {
-    return new Intl.DateTimeFormat('en', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(new Date(value));
-}
 </script>
 
 <template>
