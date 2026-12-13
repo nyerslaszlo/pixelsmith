@@ -25,13 +25,19 @@ class MergeProviderGeneration
         $incoming = GenerationStatus::from($payload['status']);
 
         if ($generation->status->isTerminal() || $incoming->rank() < $generation->status->rank()) {
+            if ($generation->stalled) {
+                $generation->update(['stalled' => false]);
+            }
+
             return $generation;
         }
 
         $rates = TokenRates::fromArray($payload['rates']);
+        $providerErrorCode = $payload['error']['code'] ?? null;
         $generation->fill([
             'provider_id' => $payload['id'],
             'status' => $incoming,
+            'stalled' => false,
             'locked_rates' => $rates->toArray(),
             'accepted_at' => $generation->accepted_at ?? now(),
             'provider_created_at' => $this->timestamp($payload['created_at']),
@@ -39,7 +45,9 @@ class MergeProviderGeneration
             'provider_completed_at' => $this->timestamp($payload['completed_at']),
             'image_url' => $payload['image_url'],
             'image_url_expires_at' => $this->timestamp($payload['image_url_expires_at']),
-            'provider_error_code' => $payload['error']['code'] ?? null,
+            'provider_error_code' => in_array($providerErrorCode, ['generation_failed', 'internal_error'], true)
+                ? $providerErrorCode
+                : null,
         ]);
 
         if ($incoming === GenerationStatus::Succeeded) {

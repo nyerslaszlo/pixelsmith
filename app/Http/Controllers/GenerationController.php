@@ -36,8 +36,15 @@ class GenerationController extends Controller
         abort_unless($request->user()->can('view', $generation), 404);
         $generation->load(['latestBackgroundJob', 'retryOf']);
 
+        if ($request->user()->can('viewDiagnostics', $generation)) {
+            $generation->load([
+                'user',
+                'backgroundJobs' => fn ($query) => $query->orderBy('id'),
+            ]);
+        }
+
         return Inertia::render('Generations/Show', [
-            'generation' => GenerationResource::make($generation)->resolve(),
+            'generation' => (new GenerationResource($generation, includeDiagnostics: true))->resolve(),
         ]);
     }
 

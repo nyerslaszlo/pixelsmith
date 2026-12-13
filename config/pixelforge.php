@@ -8,6 +8,10 @@ return [
         'connect_timeout' => 3,
         'timeout' => 5,
     ],
+    'retries' => [
+        'maximum_attempts' => env('PIXELFORGE_SUBMISSION_MAX_ATTEMPTS', 5),
+        'backoff_seconds' => env('PIXELFORGE_SUBMISSION_BACKOFF_SECONDS', 5),
+    ],
     'limits' => [
         'quotes_per_user_per_minute' => 60,
         'submissions_per_user_per_minute' => 10,
@@ -17,5 +21,6 @@ return [
         'accepted_per_user_per_day' => 50,
         'accepted_per_application_per_day' => 400,
         'capacity_delay_seconds' => 5,
+        'authenticated_requests_per_minute' => env('PIXELFORGE_AUTHENTICATED_REQUESTS_PER_MINUTE', 50),
     ],
 ];
