@@ -1,38 +1,42 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import {
-    SidebarGroup,
-    SidebarGroupLabel,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { computed } from 'vue';
+import type { NavigationMenuItem } from '@nuxt/ui';
+import { toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
-defineProps<{
-    items: NavItem[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        items: NavItem[];
+        collapsed?: boolean;
+    }>(),
+    {
+        collapsed: false,
+    },
+);
 
-const { isCurrentUrl } = useCurrentUrl();
+const navigationItems = computed<NavigationMenuItem[]>(() =>
+    props.items.map((item) => ({
+        label: item.title,
+        to: toUrl(item.href),
+        icon: item.icon,
+    })),
+);
 </script>
 
 <template>
-    <SidebarGroup class="px-2 py-0">
-        <SidebarGroupLabel>Platform</SidebarGroupLabel>
-        <SidebarMenu>
-            <SidebarMenuItem v-for="item in items" :key="item.title">
-                <SidebarMenuButton
-                    as-child
-                    :is-active="isCurrentUrl(item.href)"
-                    :tooltip="item.title"
-                >
-                    <Link :href="item.href">
-                        <component :is="item.icon" />
-                        <span>{{ item.title }}</span>
-                    </Link>
-                </SidebarMenuButton>
-            </SidebarMenuItem>
-        </SidebarMenu>
-    </SidebarGroup>
+    <nav class="space-y-2" :aria-label="$t('Platform')">
+        <p
+            v-if="!collapsed"
+            class="px-2 text-xs font-medium tracking-wide text-dimmed uppercase"
+        >
+            {{ $t('Platform') }}
+        </p>
+        <UNavigationMenu
+            :items="navigationItems"
+            :collapsed="collapsed"
+            orientation="vertical"
+            tooltip
+            highlight
+        />
+    </nav>
 </template>

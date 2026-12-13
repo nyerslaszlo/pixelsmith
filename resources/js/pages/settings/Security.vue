@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
-import PasswordInput from '@/components/PasswordInput.vue';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/security';
 import type { Props as ManagePasskeysProps } from '@/components/ManagePasskeys.vue';
 import ManagePasskeys from '@/components/ManagePasskeys.vue';
 import type { Props as ManageTwoFactorProps } from '@/components/ManageTwoFactor.vue';
 import ManageTwoFactor from '@/components/ManageTwoFactor.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
+import { edit } from '@/routes/security';
 
 // oxfmt-ignore
 type Props = {
@@ -24,7 +22,7 @@ defineOptions({
     layout: {
         breadcrumbs: [
             {
-                title: 'Security settings',
+                title: trans('Security settings'),
                 href: edit(),
             },
         ],
@@ -33,22 +31,20 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Security settings" />
+    <Head :title="$t('Security settings')" />
 
-    <h1 class="sr-only">Security settings</h1>
+    <h1 class="sr-only">{{ $t('Security settings') }}</h1>
 
     <div class="space-y-6">
         <Heading
             variant="small"
             title="Update password"
-            description="Ensure your account is using a long, random password to stay secure"
+            description="Ensure your account is using a long, random password to stay secure."
         />
 
         <Form
             v-bind="SecurityController.update.form()"
-            :options="{
-                preserveScroll: true,
-            }"
+            :options="{ preserveScroll: true }"
             reset-on-success
             :reset-on-error="[
                 'password',
@@ -56,65 +52,67 @@ defineOptions({
                 'current_password',
             ]"
             class="space-y-6"
-            v-slot="{ errors, processing }"
+            #default="{ errors, processing }"
         >
-            <div class="grid gap-2">
-                <Label for="current_password">Current password</Label>
+            <UFormField
+                name="current_password"
+                :label="$t('Current password')"
+                :error="errors.current_password"
+            >
                 <PasswordInput
                     id="current_password"
                     name="current_password"
-                    class="mt-1 block w-full"
                     autocomplete="current-password"
-                    placeholder="Current password"
+                    :placeholder="$t('Current password')"
                 />
-                <InputError :message="errors.current_password" />
-            </div>
+            </UFormField>
 
-            <div class="grid gap-2">
-                <Label for="password">New password</Label>
+            <UFormField
+                name="password"
+                :label="$t('New password')"
+                :error="errors.password"
+            >
                 <PasswordInput
                     id="password"
                     name="password"
-                    class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="New password"
+                    :placeholder="$t('New password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password" />
-            </div>
+            </UFormField>
 
-            <div class="grid gap-2">
-                <Label for="password_confirmation">Confirm password</Label>
+            <UFormField
+                name="password_confirmation"
+                :label="$t('Confirm password')"
+                :error="errors.password_confirmation"
+            >
                 <PasswordInput
                     id="password_confirmation"
                     name="password_confirmation"
-                    class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="Confirm password"
+                    :placeholder="$t('Confirm password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
-            </div>
+            </UFormField>
 
-            <div class="flex items-center gap-4">
-                <Button
-                    :disabled="processing"
-                    data-test="update-password-button"
-                >
-                    Save
-                </Button>
-            </div>
+            <UButton
+                type="submit"
+                :loading="processing"
+                :disabled="processing"
+                :label="$t('Save')"
+                data-test="update-password-button"
+            />
         </Form>
     </div>
 
     <ManageTwoFactor
-        :canManageTwoFactor="canManageTwoFactor"
-        :requiresConfirmation="requiresConfirmation"
-        :twoFactorEnabled="twoFactorEnabled"
+        :can-manage-two-factor="canManageTwoFactor"
+        :requires-confirmation="requiresConfirmation"
+        :two-factor-enabled="twoFactorEnabled"
     />
 
     <ManagePasskeys
-        :canManagePasskeys="canManagePasskeys"
+        :can-manage-passkeys="canManagePasskeys"
         :passkeys="passkeys"
     />
 </template>

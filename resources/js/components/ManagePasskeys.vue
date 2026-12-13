@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { KeyRound } from '@lucide/vue';
-import type { Passkey } from '@/types/auth';
+import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
 import Heading from '@/components/Heading.vue';
 import PasskeyItem from '@/components/PasskeyItem.vue';
 import PasskeyRegister from '@/components/PasskeyRegister.vue';
-import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
+import type { Passkey } from '@/types/auth';
 
 export type Props = {
     canManagePasskeys?: boolean;
@@ -34,10 +33,10 @@ const handleRegisterSuccess = () => {
         <Heading
             variant="small"
             title="Passkeys"
-            description="Manage your passkeys for passwordless sign-in"
+            description="Manage your passkeys for passwordless sign-in."
         />
 
-        <div class="overflow-hidden rounded-lg border border-border">
+        <div class="divide-y divide-muted rounded-lg border border-default">
             <template v-if="passkeys.length">
                 <PasskeyItem
                     v-for="passkey in passkeys"
@@ -47,15 +46,20 @@ const handleRegisterSuccess = () => {
                 />
             </template>
 
-            <div v-else class="p-8 text-center">
+            <div v-else class="px-6 py-8 text-center">
                 <div
-                    class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted"
+                    class="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-muted"
                 >
-                    <KeyRound class="h-7 w-7 text-muted-foreground" />
+                    <UIcon
+                        name="i-lucide-key-round"
+                        class="size-6 text-muted"
+                    />
                 </div>
-                <p class="font-medium">No passkeys yet</p>
-                <p class="mt-1 text-sm text-muted-foreground">
-                    Add a passkey to sign in without a password
+                <p class="font-medium text-default">
+                    {{ $t('No passkeys yet') }}
+                </p>
+                <p class="mt-1 text-sm text-muted">
+                    {{ $t('Add a passkey to sign in without a password.') }}
                 </p>
             </div>
         </div>

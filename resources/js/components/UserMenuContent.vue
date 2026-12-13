@@ -1,54 +1,55 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
-import { LogOut, Settings } from '@lucide/vue';
-import {
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
+import { router } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import type { DropdownMenuItem } from '@nuxt/ui';
+import { trans } from 'laravel-vue-i18n';
 import UserInfo from '@/components/UserInfo.vue';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
 
-type Props = {
+const props = defineProps<{
     user: User;
-};
+    content?: Record<string, unknown>;
+}>();
 
-const handleLogout = () => {
+const items = computed<DropdownMenuItem[][]>(() => [
+    [
+        {
+            label: trans('Settings'),
+            icon: 'i-lucide-settings',
+            to: edit().url,
+        },
+    ],
+    [
+        {
+            label: trans('Log out'),
+            icon: 'i-lucide-log-out',
+            'data-test': 'logout-button',
+            onSelect: handleLogout,
+        },
+    ],
+]);
+
+function handleLogout() {
     router.flushAll();
-};
-
-defineProps<Props>();
+    router.post(logout().url);
+}
 </script>
 
 <template>
-    <DropdownMenuLabel class="p-0 font-normal">
-        <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-            <UserInfo :user="user" :show-email="true" />
-        </div>
-    </DropdownMenuLabel>
-    <DropdownMenuSeparator />
-    <DropdownMenuGroup>
-        <DropdownMenuItem :as-child="true">
-            <Link class="block w-full cursor-pointer" :href="edit()" prefetch>
-                <Settings class="mr-2 h-4 w-4" />
-                Settings
-            </Link>
-        </DropdownMenuItem>
-    </DropdownMenuGroup>
-    <DropdownMenuSeparator />
-    <DropdownMenuItem :as-child="true">
-        <Link
-            class="block w-full cursor-pointer"
-            :href="logout()"
-            @click="handleLogout"
-            as="button"
-            data-test="logout-button"
-        >
-            <LogOut class="mr-2 h-4 w-4" />
-            Log out
-        </Link>
-    </DropdownMenuItem>
+    <UDropdownMenu
+        :items="items"
+        :content="{ align: 'end', ...props.content }"
+        :ui="{ content: 'w-56' }"
+    >
+        <slot />
+
+        <template #content-top>
+            <div class="flex items-center gap-2 p-2">
+                <UserInfo :user="user" show-email />
+            </div>
+            <USeparator class="mb-1" />
+        </template>
+    </UDropdownMenu>
 </template>

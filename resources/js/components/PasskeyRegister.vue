@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import { usePasskeyRegister } from '@laravel/passkeys/vue';
 import { ref } from 'vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 const emit = defineEmits<{
     success: [];
@@ -43,9 +39,7 @@ const { register, isLoading, error, isSupported } = usePasskeyRegister({
     },
 });
 
-const handleSubmit = async (event: Event) => {
-    event.preventDefault();
-
+const handleSubmit = async () => {
     if (!name.value.trim()) {
         return;
     }
@@ -60,43 +54,57 @@ const handleCancel = () => {
 </script>
 
 <template>
-    <div v-if="!isSupported" class="text-sm text-muted-foreground">
-        Passkeys are not supported in this browser.
-    </div>
+    <UAlert
+        v-if="!isSupported"
+        color="warning"
+        variant="soft"
+        :title="$t('Passkeys are not supported in this browser.')"
+    />
 
-    <Button v-else-if="!showForm" variant="outline" @click="showForm = true">
-        Add passkey
-    </Button>
+    <UButton
+        v-else-if="!showForm"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-plus"
+        :label="$t('Add passkey')"
+        @click="showForm = true"
+    />
 
     <form
         v-else
-        @submit="handleSubmit"
-        class="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
+        class="space-y-4 rounded-lg border border-default bg-muted/50 p-4"
+        @submit.prevent="handleSubmit"
     >
-        <div class="grid gap-2">
-            <Label for="passkey-name">Passkey name</Label>
-            <Input
+        <UFormField
+            name="name"
+            :label="$t('Passkey name')"
+            :description="$t('A name helps you identify this passkey later.')"
+            :error="error"
+        >
+            <UInput
                 id="passkey-name"
-                type="text"
                 v-model="name"
-                placeholder="e.g., MacBook Pro, iPhone"
-                class="mt-1 block w-full border-foreground/20"
-                v-focus
+                type="text"
+                :placeholder="$t('e.g., MacBook Pro, iPhone')"
+                class="w-full"
+                autofocus
             />
-            <p class="text-xs text-muted-foreground">
-                A name helps you identify this passkey later.
-            </p>
-        </div>
+        </UFormField>
 
-        <InputError v-if="error" :message="error" />
-
-        <div class="flex gap-2">
-            <Button type="submit" :disabled="isLoading || !name.trim()">
-                {{ isLoading ? 'Registering...' : 'Register passkey' }}
-            </Button>
-            <Button type="button" variant="ghost" @click="handleCancel">
-                Cancel
-            </Button>
+        <div class="flex flex-wrap gap-2">
+            <UButton
+                type="submit"
+                :loading="isLoading"
+                :disabled="isLoading || !name.trim()"
+                :label="$t(isLoading ? 'Registering...' : 'Register passkey')"
+            />
+            <UButton
+                type="button"
+                color="neutral"
+                variant="ghost"
+                :label="$t('Cancel')"
+                @click="handleCancel"
+            />
         </div>
     </form>
 </template>

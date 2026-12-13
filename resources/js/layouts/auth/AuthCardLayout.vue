@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { home } from '@/routes';
 
 defineProps<{
@@ -17,34 +10,30 @@ defineProps<{
 </script>
 
 <template>
-    <div
-        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10"
+    <main
+        class="flex min-h-dvh items-center justify-center bg-muted px-4 py-10 sm:px-6"
     >
-        <div class="flex w-full max-w-md flex-col gap-6">
+        <div class="w-full max-w-md space-y-6">
             <Link
                 :href="home()"
-                class="flex items-center gap-2 self-center font-medium"
+                class="mx-auto flex size-10 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
-                <div class="flex h-9 w-9 items-center justify-center">
-                    <AppLogoIcon
-                        class="size-9 fill-current text-black dark:text-white"
-                    />
-                </div>
+                <AppLogoIcon class="size-9 fill-current text-highlighted" />
+                <span class="sr-only">{{ $t('Go to the home page') }}</span>
             </Link>
-
-            <div class="flex flex-col gap-6">
-                <Card class="rounded-xl">
-                    <CardHeader class="px-10 pt-8 pb-0 text-center">
-                        <CardTitle class="text-xl">{{ title }}</CardTitle>
-                        <CardDescription>
+            <UCard>
+                <template #header>
+                    <div class="space-y-2 text-center">
+                        <h1 class="text-xl font-semibold text-highlighted">
+                            {{ title }}
+                        </h1>
+                        <p v-if="description" class="text-sm text-muted">
                             {{ description }}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent class="px-10 py-8">
-                        <slot />
-                    </CardContent>
-                </Card>
-            </div>
+                        </p>
+                    </div>
+                </template>
+                <slot />
+            </UCard>
         </div>
-    </div>
+    </main>
 </template>

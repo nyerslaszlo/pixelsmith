@@ -1,66 +1,61 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { BookOpen, FolderGit2, LayoutGrid } from '@lucide/vue';
+import { computed } from 'vue';
+import { trans } from 'laravel-vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
-import {
-    Sidebar,
-    SidebarContent,
-    SidebarFooter,
-    SidebarHeader,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-} from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
+const mainNavItems = computed<NavItem[]>(() => [
     {
-        title: 'Dashboard',
+        title: trans('Dashboard'),
         href: dashboard(),
-        icon: LayoutGrid,
+        icon: 'i-lucide-layout-grid',
     },
-];
+]);
 
-const footerNavItems: NavItem[] = [
+const footerNavItems = computed<NavItem[]>(() => [
     {
-        title: 'Repository',
+        title: trans('Repository'),
         href: 'https://github.com/laravel/vue-starter-kit',
-        icon: FolderGit2,
+        icon: 'i-lucide-folder-git-2',
     },
     {
-        title: 'Documentation',
+        title: trans('Documentation'),
         href: 'https://laravel.com/docs/starter-kits#vue',
-        icon: BookOpen,
+        icon: 'i-lucide-book-open',
     },
-];
+]);
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="inset">
-        <SidebarHeader>
-            <SidebarMenu>
-                <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
-                            <AppLogo />
-                        </Link>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
-        </SidebarHeader>
+    <UDashboardSidebar
+        collapsible
+        :collapsed-size="5"
+        :default-size="18"
+        :max-size="24"
+    >
+        <template #header="{ collapsed }">
+            <Link
+                :href="dashboard()"
+                class="flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            >
+                <AppLogo :collapsed="collapsed" />
+            </Link>
+        </template>
 
-        <SidebarContent>
-            <NavMain :items="mainNavItems" />
-        </SidebarContent>
+        <template #default="{ collapsed }">
+            <NavMain :items="mainNavItems" :collapsed="collapsed" />
+        </template>
 
-        <SidebarFooter>
-            <NavFooter :items="footerNavItems" />
-            <NavUser />
-        </SidebarFooter>
-    </Sidebar>
-    <slot />
+        <template #footer="{ collapsed }">
+            <div class="space-y-3">
+                <NavFooter :items="footerNavItems" :collapsed="collapsed" />
+                <NavUser :collapsed="collapsed" />
+            </div>
+        </template>
+    </UDashboardSidebar>
 </template>
