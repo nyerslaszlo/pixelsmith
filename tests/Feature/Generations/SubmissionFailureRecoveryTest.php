@@ -3,10 +3,12 @@
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
 use App\Generations\MergeProviderGeneration;
+use App\Jobs\ReconcileGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\BackgroundJob;
 use App\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 function runSubmissionJob(BackgroundJob $backgroundJob): SubmitGeneration
 {
@@ -97,19 +99,27 @@ test('transient provider rejections respect Retry-After without exposing provide
     'provider overloaded' => ['overloaded', 503],
 ]);
 
-test('unexpected job failures retain sanitized diagnostics and leave the outcome non-terminal', function () {
+test('unexpected job failures retain sanitized diagnostics and schedule idempotent recovery', function () {
+    $this->freezeTime();
+    Queue::fake([SubmitGeneration::class]);
     $backgroundJob = BackgroundJob::factory()->create();
 
     (new SubmitGeneration($backgroundJob->id))->failed(new RuntimeException('Bearer credential and raw stack trace'));
 
     $backgroundJob->refresh();
+    $recovery = BackgroundJob::query()->whereKeyNot($backgroundJob->id)->sole();
     expect($backgroundJob->status)->toBe(BackgroundJobStatus::Failed)
         ->and($backgroundJob->failure_code)->toBe('unexpected_submission_error')
         ->and($backgroundJob->failure_message)->toBe('The submission job stopped because of an unexpected application or transport error.')
         ->and($backgroundJob->failure_message)->not->toContain('Bearer credential')
         ->and($backgroundJob->generation->status)->toBe(GenerationStatus::Queued)
         ->and($backgroundJob->generation->stalled)->toBeTrue()
-        ->and($backgroundJob->generation->completed_at)->toBeNull();
+        ->and($backgroundJob->generation->completed_at)->toBeNull()
+        ->and($recovery->generation->submission_uuid)->toBe($backgroundJob->generation->submission_uuid)
+        ->and($recovery->status)->toBe(BackgroundJobStatus::Pending)
+        ->and($recovery->failure_code)->toBe('unexpected_submission_error')
+        ->and($recovery->available_at?->toIso8601String())->toBe(now()->addMinute()->toIso8601String());
+    Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->backgroundJobId === $recovery->id && $job->delay === 60);
 });
 
 test('accepted provider failures retain only documented codes and discard raw error messages', function (string $code, ?string $expectedCode) {
@@ -148,6 +158,7 @@ test('accepted provider failures retain only documented codes and discard raw er
 test('the shared authenticated limiter covers create and retrieve calls without consuming a provider attempt', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
+    Queue::fake([ReconcileGeneration::class]);
     config()->set('pixelforge.limits.authenticated_requests_per_minute', 2);
     Http::preventStrayRequests();
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations')
@@ -209,37 +220,52 @@ test('transient retries stop after five attempts with exponential backoff', func
     Http::assertSentCount(5);
 });
 
-test('exhausted ambiguous attempts remain non-terminal and distinguishable from provider failure', function () {
+test('exhausted ambiguous attempts continue with the original key until the provider outcome is known', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
+    Queue::fake([ReconcileGeneration::class]);
     Http::preventStrayRequests();
     $responses = Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations');
 
     for ($attempt = 1; $attempt <= 5; $attempt++) {
         $responses->pushFailedConnection('Connection lost after the request body was sent');
     }
+    $responses->push(acceptedSubmissionPayload(), 202, ['Idempotent-Replayed' => 'true']);
 
     $backgroundJob = BackgroundJob::factory()->create();
+    $originalKey = $backgroundJob->generation->submission_uuid;
 
     foreach ([5, 10, 20, 40] as $delay) {
         runSubmissionJob($backgroundJob->refresh())->assertReleased($delay);
         $this->travel($delay)->seconds();
     }
 
-    runSubmissionJob($backgroundJob->refresh())->assertNotReleased();
+    runSubmissionJob($backgroundJob->refresh())->assertReleased(60);
 
     $backgroundJob->refresh();
-    expect($backgroundJob->status)->toBe(BackgroundJobStatus::Failed)
+    expect($backgroundJob->status)->toBe(BackgroundJobStatus::Pending)
         ->and($backgroundJob->attempts)->toBe(5)
         ->and($backgroundJob->failure_code)->toBe('network_outcome_unknown')
         ->and($backgroundJob->failure_message)->not->toContain('Connection lost after the request body was sent')
+        ->and($backgroundJob->available_at?->toIso8601String())->toBe(now()->addMinute()->toIso8601String())
+        ->and($backgroundJob->finished_at)->toBeNull()
         ->and($backgroundJob->generation->status)->toBe(GenerationStatus::Queued)
         ->and($backgroundJob->generation->stalled)->toBeTrue()
         ->and($backgroundJob->generation->provider_error_code)->toBeNull()
         ->and($backgroundJob->generation->actual_provider_cost)->toBeNull()
         ->and($backgroundJob->generation->actual_user_charge)->toBeNull()
         ->and($backgroundJob->generation->completed_at)->toBeNull();
-    Http::assertSentCount(5);
+
+    $this->travel(60)->seconds();
+    runSubmissionJob($backgroundJob->refresh())->assertNotReleased();
+
+    expect($backgroundJob->refresh()->status)->toBe(BackgroundJobStatus::Completed)
+        ->and($backgroundJob->attempts)->toBe(6)
+        ->and($backgroundJob->generation->provider_id)->toBe('gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K')
+        ->and($backgroundJob->generation->stalled)->toBeFalse();
+    Http::assertSentCount(6);
+    $keys = Http::recorded()->map(fn (array $recorded): string => $recorded[0]->header('Idempotency-Key')[0]);
+    expect($keys->all())->toBe(array_fill(0, 6, $originalKey));
 });
 
 test('permanent provider rejections stop immediately without a delayed retry', function (string $code, int $status) {
@@ -285,6 +311,7 @@ test('permanent provider rejections stop immediately without a delayed retry', f
 test('an ambiguous retry reuses the original provider key and merges the recovered generation', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
+    Queue::fake([ReconcileGeneration::class]);
     Http::preventStrayRequests();
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations')
         ->pushFailedConnection()
