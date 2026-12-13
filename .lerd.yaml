@@ -1,9 +1,13 @@
 php_version: "8.5"
+node_version: "24"
 framework: laravel
 framework_version: "13"
 secured: true
 services:
   - mailpit
+  - postgres-pgvector:
+      preset: postgres-pgvector
+      version: "18"
   - redis
 workers:
   - queue
