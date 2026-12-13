@@ -4,7 +4,6 @@ import { trans } from 'laravel-vue-i18n';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
-import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
@@ -96,12 +95,5 @@ defineProps<{
                 data-test="login-button"
             />
         </div>
-
-        <p class="text-center text-sm text-muted">
-            {{ $t("Don't have an account?") }}
-            <TextLink :href="register()" :tabindex="5">
-                {{ $t('Sign up') }}
-            </TextLink>
-        </p>
     </Form>
 </template>
