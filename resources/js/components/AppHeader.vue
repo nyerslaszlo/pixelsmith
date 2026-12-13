@@ -7,6 +7,8 @@ import AppLogo from '@/components/AppLogo.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import { dashboard } from '@/routes';
+import { edit as editPricing } from '@/routes/admin/pricing';
+import { create } from '@/routes/generations';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
@@ -27,6 +29,20 @@ const mainNavItems = computed<NavigationMenuItem[]>(() => [
         to: dashboard().url,
         icon: 'i-lucide-layout-grid',
     },
+    {
+        label: trans('Generate'),
+        to: create().url,
+        icon: 'i-lucide-sparkles',
+    },
+    ...(auth.value.user.role === 'admin'
+        ? [
+              {
+                  label: trans('Pricing settings'),
+                  to: editPricing().url,
+                  icon: 'i-lucide-badge-percent',
+              },
+          ]
+        : []),
 ]);
 
 const rightNavItems = computed<NavigationMenuItem[]>(() => [

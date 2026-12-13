@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { trans } from 'laravel-vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -7,7 +7,11 @@ import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { dashboard } from '@/routes';
+import { edit as editPricing } from '@/routes/admin/pricing';
+import { create } from '@/routes/generations';
 import type { NavItem } from '@/types';
+
+const page = usePage();
 
 const mainNavItems = computed<NavItem[]>(() => [
     {
@@ -15,6 +19,20 @@ const mainNavItems = computed<NavItem[]>(() => [
         href: dashboard(),
         icon: 'i-lucide-layout-grid',
     },
+    {
+        title: trans('Generate'),
+        href: create(),
+        icon: 'i-lucide-sparkles',
+    },
+    ...(page.props.auth.user.role === 'admin'
+        ? [
+              {
+                  title: trans('Pricing settings'),
+                  href: editPricing(),
+                  icon: 'i-lucide-badge-percent',
+              },
+          ]
+        : []),
 ]);
 
 const footerNavItems = computed<NavItem[]>(() => [
