@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import InputError from '@/components/InputError.vue';
+import { trans } from 'laravel-vue-i18n';
 import PasswordInput from '@/components/PasswordInput.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { update } from '@/routes/password';
 
 defineOptions({
     layout: {
-        title: 'Reset password',
-        description: 'Please enter your new password below',
+        title: trans('Reset password'),
+        description: trans('Please enter your new password below.'),
     },
 });
 
@@ -26,65 +22,64 @@ const inputEmail = ref(props.email);
 </script>
 
 <template>
-    <Head title="Reset password" />
+    <Head :title="$t('Reset password')" />
 
     <Form
         v-bind="update.form()"
         :transform="(data) => ({ ...data, token, email })"
         :reset-on-success="['password', 'password_confirmation']"
-        v-slot="{ errors, processing }"
+        #default="{ errors, processing }"
     >
-        <div class="grid gap-6">
-            <div class="grid gap-2">
-                <Label for="email">Email</Label>
-                <Input
+        <div class="space-y-5">
+            <UFormField name="email" :label="$t('Email')" :error="errors.email">
+                <UInput
                     id="email"
+                    v-model="inputEmail"
                     type="email"
                     name="email"
                     autocomplete="email"
-                    v-model="inputEmail"
-                    class="mt-1 block w-full"
                     readonly
+                    class="w-full"
                 />
-                <InputError :message="errors.email" class="mt-2" />
-            </div>
+            </UFormField>
 
-            <div class="grid gap-2">
-                <Label for="password">Password</Label>
+            <UFormField
+                name="password"
+                :label="$t('Password')"
+                :error="errors.password"
+            >
                 <PasswordInput
                     id="password"
                     name="password"
                     autocomplete="new-password"
-                    class="mt-1 block w-full"
                     autofocus
-                    placeholder="Password"
+                    :placeholder="$t('Password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password" />
-            </div>
+            </UFormField>
 
-            <div class="grid gap-2">
-                <Label for="password_confirmation"> Confirm password </Label>
+            <UFormField
+                name="password_confirmation"
+                :label="$t('Confirm password')"
+                :error="errors.password_confirmation"
+            >
                 <PasswordInput
                     id="password_confirmation"
                     name="password_confirmation"
                     autocomplete="new-password"
-                    class="mt-1 block w-full"
-                    placeholder="Confirm password"
+                    :placeholder="$t('Confirm password')"
                     :passwordrules="passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
-            </div>
+            </UFormField>
 
-            <Button
+            <UButton
                 type="submit"
-                class="mt-4 w-full"
+                block
+                :loading="processing"
                 :disabled="processing"
+                :label="$t('Reset password')"
                 data-test="reset-password-button"
-            >
-                <Spinner v-if="processing" />
-                Reset password
-            </Button>
+            />
         </div>
     </Form>
 </template>

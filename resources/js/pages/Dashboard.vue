@@ -19,30 +19,24 @@ defineOptions({
 <template>
     <Head :title="$t('Dashboard')" />
 
-    <div
-        class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4"
-    >
+    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
+        <UPageHeader
+            :title="$t('Dashboard')"
+            :description="$t('Your application overview.')"
+        />
+
         <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
+            <UCard
+                v-for="index in 3"
+                :key="index"
+                :ui="{ body: 'relative aspect-video overflow-hidden p-0' }"
             >
                 <PlaceholderPattern />
-            </div>
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <PlaceholderPattern />
-            </div>
-            <div
-                class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-            >
-                <PlaceholderPattern />
-            </div>
+            </UCard>
         </div>
-        <div
-            class="relative min-h-[100vh] flex-1 rounded-xl border border-sidebar-border/70 md:min-h-min dark:border-sidebar-border"
-        >
+
+        <UCard :ui="{ body: 'relative min-h-96 overflow-hidden p-0' }">
             <PlaceholderPattern />
-        </div>
+        </UCard>
     </div>
 </template>

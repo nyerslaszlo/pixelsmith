@@ -10,34 +10,32 @@ defineProps<{
 </script>
 
 <template>
-    <div
-        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10"
+    <main
+        class="flex min-h-dvh items-center justify-center bg-default px-4 py-10 sm:px-6"
     >
-        <div class="w-full max-w-sm">
-            <div class="flex flex-col gap-8">
-                <div class="flex flex-col items-center gap-4">
-                    <Link
-                        :href="home()"
-                        class="flex flex-col items-center gap-2 font-medium"
-                    >
-                        <div
-                            class="mb-1 flex h-9 w-9 items-center justify-center rounded-md"
-                        >
-                            <AppLogoIcon
-                                class="size-9 fill-current text-[var(--foreground)] dark:text-white"
-                            />
-                        </div>
-                        <span class="sr-only">{{ title }}</span>
-                    </Link>
-                    <div class="space-y-2 text-center">
-                        <h1 class="text-xl font-medium">{{ title }}</h1>
-                        <p class="text-center text-sm text-muted-foreground">
-                            {{ description }}
-                        </p>
-                    </div>
+        <div class="w-full max-w-md space-y-6">
+            <div class="flex flex-col items-center gap-4 text-center">
+                <Link
+                    :href="home()"
+                    class="rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+                >
+                    <AppLogoIcon
+                        class="size-10 fill-current text-highlighted"
+                    />
+                    <span class="sr-only">{{ $t('Go to the home page') }}</span>
+                </Link>
+                <div class="space-y-2">
+                    <h1 class="text-2xl font-semibold text-highlighted">
+                        {{ title }}
+                    </h1>
+                    <p v-if="description" class="text-sm text-muted">
+                        {{ description }}
+                    </p>
                 </div>
-                <slot />
             </div>
+            <UPageCard :ui="{ body: 'p-6 sm:p-8' }">
+                <slot />
+            </UPageCard>
         </div>
-    </div>
+    </main>
 </template>

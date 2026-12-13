@@ -3,7 +3,7 @@ import { configureEcho } from '@laravel/echo-vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import { i18nVue } from 'laravel-vue-i18n';
-import { createApp, createSSRApp, h } from 'vue';
+import { createApp, createSSRApp, defineComponent, h } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -20,6 +20,15 @@ const languages = import.meta.glob('../../lang/*.json', {
     import: 'default',
 }) as Record<string, Record<string, string>>;
 
+const FlashToastListener = defineComponent({
+    name: 'FlashToastListener',
+    setup() {
+        initializeFlashToast();
+
+        return () => null;
+    },
+});
+
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
@@ -35,7 +44,9 @@ void createInertiaApp({
         }
     },
     setup({ el, App, props, plugin }) {
-        const root = { render: () => h(UApp, () => h(App, props)) };
+        const root = {
+            render: () => h(UApp, () => [h(App, props), h(FlashToastListener)]),
+        };
         const app = el === null ? createSSRApp(root) : createApp(root);
 
         app.use(plugin);
@@ -63,8 +74,4 @@ void createInertiaApp({
     },
 });
 
-// This will set light / dark mode on page load...
 initializeTheme();
-
-// This will listen for flash toast data from the server...
-initializeFlashToast();

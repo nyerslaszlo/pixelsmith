@@ -13,35 +13,28 @@ defineProps<{
 </script>
 
 <template>
-    <div
-        class="relative grid h-dvh flex-col items-center justify-center px-8 sm:px-0 lg:max-w-none lg:grid-cols-2 lg:px-0"
-    >
-        <div
-            class="relative hidden h-full flex-col bg-muted p-10 text-white lg:flex dark:border-r"
-        >
-            <div class="absolute inset-0 bg-zinc-900" />
+    <main class="grid min-h-dvh lg:grid-cols-2">
+        <div class="hidden bg-inverted p-10 text-inverted lg:flex">
             <Link
                 :href="home()"
-                class="relative z-20 flex items-center text-lg font-medium"
+                class="flex h-fit items-center gap-2 rounded-md text-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-inverted"
             >
-                <AppLogoIcon class="mr-2 size-8 fill-current text-white" />
+                <AppLogoIcon class="size-8 fill-current" />
                 {{ name }}
             </Link>
         </div>
-        <div class="lg:p-8">
-            <div
-                class="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]"
-            >
-                <div class="flex flex-col space-y-2 text-center">
-                    <h1 class="text-xl font-medium tracking-tight" v-if="title">
+        <div class="flex items-center justify-center px-4 py-10 sm:px-8">
+            <UPageCard class="w-full max-w-md" :ui="{ body: 'p-6 sm:p-8' }">
+                <div class="mb-6 space-y-2 text-center">
+                    <h1 class="text-2xl font-semibold text-highlighted">
                         {{ title }}
                     </h1>
-                    <p class="text-sm text-muted-foreground" v-if="description">
+                    <p v-if="description" class="text-sm text-muted">
                         {{ description }}
                     </p>
                 </div>
                 <slot />
-            </div>
+            </UPageCard>
         </div>
-    </div>
+    </main>
 </template>

@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
-import InputError from '@/components/InputError.vue';
+import { trans } from 'laravel-vue-i18n';
 import TextLink from '@/components/TextLink.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
 defineOptions({
     layout: {
-        title: 'Forgot password',
-        description: 'Enter your email to receive a password reset link',
+        title: trans('Forgot password'),
+        description: trans(
+            'Enter your email to receive a password reset link.',
+        ),
     },
 });
 
@@ -22,45 +20,51 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Forgot password" />
+    <Head :title="$t('Forgot password')" />
 
-    <div
+    <UAlert
         v-if="status"
-        class="mb-4 text-center text-sm font-medium text-green-600"
-    >
-        {{ status }}
-    </div>
+        color="success"
+        variant="soft"
+        :title="$t(status)"
+        class="mb-4"
+    />
 
     <div class="space-y-6">
-        <Form v-bind="email.form()" v-slot="{ errors, processing }">
-            <div class="grid gap-2">
-                <Label for="email">Email address</Label>
-                <Input
+        <Form
+            v-bind="email.form()"
+            class="space-y-6"
+            #default="{ errors, processing }"
+        >
+            <UFormField
+                name="email"
+                :label="$t('Email address')"
+                :error="errors.email"
+            >
+                <UInput
                     id="email"
                     type="email"
                     name="email"
-                    autocomplete="off"
-                    v-focus
-                    placeholder="email@example.com"
-                />
-                <InputError :message="errors.email" />
-            </div>
-
-            <div class="my-6 flex items-center justify-start">
-                <Button
+                    autocomplete="email"
+                    autofocus
+                    :placeholder="$t('email@example.com')"
                     class="w-full"
-                    :disabled="processing"
-                    data-test="email-password-reset-link-button"
-                >
-                    <Spinner v-if="processing" />
-                    Email password reset link
-                </Button>
-            </div>
+                />
+            </UFormField>
+
+            <UButton
+                type="submit"
+                block
+                :loading="processing"
+                :disabled="processing"
+                :label="$t('Email password reset link')"
+                data-test="email-password-reset-link-button"
+            />
         </Form>
 
-        <div class="space-x-1 text-center text-sm text-muted-foreground">
-            <span>Or, return to</span>
-            <TextLink :href="login()">log in</TextLink>
-        </div>
+        <p class="text-center text-sm text-muted">
+            {{ $t('Or, return to') }}
+            <TextLink :href="login()">{{ $t('log in') }}</TextLink>
+        </p>
     </div>
 </template>

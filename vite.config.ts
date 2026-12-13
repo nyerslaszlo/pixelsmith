@@ -29,7 +29,15 @@ export default defineConfig({
                 },
             },
         }),
-        ui({ router: 'inertia' }),
+        ui({
+            router: 'inertia',
+            ui: {
+                colors: {
+                    primary: 'neutral',
+                    neutral: 'neutral',
+                },
+            },
+        }),
         i18n(),
         wayfinder({
             formVariants: true,
@@ -54,7 +62,6 @@ export default defineConfig({
             'bootstrap/ssr/**',
             'tailwind.config.js',
             'resources/js/actions/**',
-            'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
         ],
@@ -73,7 +80,6 @@ export default defineConfig({
         ignorePatterns: [
             '.github/**',
             'composer.json',
-            'resources/js/components/ui/*',
             'resources/views/mail/*',
         ],
         sortTailwindcss: {

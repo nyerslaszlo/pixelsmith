@@ -1,28 +1,29 @@
 <script setup lang="ts">
-type Props = {
-    title: string;
-    description?: string;
-    variant?: 'default' | 'small';
-};
-
-withDefaults(defineProps<Props>(), {
-    variant: 'default',
-});
+withDefaults(
+    defineProps<{
+        title: string;
+        description?: string;
+        variant?: 'default' | 'small';
+    }>(),
+    {
+        variant: 'default',
+    },
+);
 </script>
 
 <template>
-    <header :class="variant === 'small' ? '' : 'mb-8 space-y-0.5'">
+    <header :class="variant === 'small' ? 'space-y-1' : 'space-y-1.5'">
         <h2
             :class="
                 variant === 'small'
-                    ? 'mb-0.5 text-base font-medium'
-                    : 'text-xl font-semibold tracking-tight'
+                    ? 'text-base font-medium text-highlighted'
+                    : 'text-2xl font-semibold tracking-tight text-highlighted'
             "
         >
-            {{ title }}
+            {{ $t(title) }}
         </h2>
-        <p v-if="description" class="text-sm text-muted-foreground">
-            {{ description }}
+        <p v-if="description" class="max-w-prose text-sm text-muted">
+            {{ $t(description) }}
         </p>
     </header>
 </template>
