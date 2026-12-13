@@ -1,44 +1,35 @@
 <script setup lang="ts">
-import {
-    SidebarGroup,
-    SidebarGroupContent,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-} from '@/components/ui/sidebar';
+import { computed } from 'vue';
+import type { NavigationMenuItem } from '@nuxt/ui';
 import { toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
-type Props = {
-    items: NavItem[];
-    class?: string;
-};
+const props = withDefaults(
+    defineProps<{
+        items: NavItem[];
+        collapsed?: boolean;
+    }>(),
+    {
+        collapsed: false,
+    },
+);
 
-defineProps<Props>();
+const navigationItems = computed<NavigationMenuItem[]>(() =>
+    props.items.map((item) => ({
+        label: item.title,
+        to: toUrl(item.href),
+        icon: item.icon,
+        target: '_blank',
+    })),
+);
 </script>
 
 <template>
-    <SidebarGroup
-        :class="`group-data-[collapsible=icon]:p-0 ${$props.class || ''}`"
-    >
-        <SidebarGroupContent>
-            <SidebarMenu>
-                <SidebarMenuItem v-for="item in items" :key="item.title">
-                    <SidebarMenuButton
-                        class="text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
-                        as-child
-                    >
-                        <a
-                            :href="toUrl(item.href)"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            <component :is="item.icon" />
-                            <span>{{ item.title }}</span>
-                        </a>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
-        </SidebarGroupContent>
-    </SidebarGroup>
+    <UNavigationMenu
+        :items="navigationItems"
+        :collapsed="collapsed"
+        orientation="vertical"
+        tooltip
+        color="neutral"
+    />
 </template>

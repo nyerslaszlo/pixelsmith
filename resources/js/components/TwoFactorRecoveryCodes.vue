@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
-import { Eye, EyeOff, LockKeyhole, RefreshCw } from '@lucide/vue';
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import AlertError from '@/components/AlertError.vue';
-import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import { regenerateRecoveryCodes } from '@/routes/two-factor';
 
 const { recoveryCodesList, fetchRecoveryCodes, errors } = useTwoFactorAuth();
-const isRecoveryCodesVisible = ref<boolean>(false);
+const isRecoveryCodesVisible = ref(false);
 const recoveryCodeSectionRef = useTemplateRef('recoveryCodeSectionRef');
 
 const toggleRecoveryCodesVisibility = async () => {
@@ -39,85 +30,95 @@ onMounted(async () => {
 </script>
 
 <template>
-    <Card class="w-full">
-        <CardHeader>
-            <CardTitle class="flex gap-3">
-                <LockKeyhole class="size-4" />2FA recovery codes
-            </CardTitle>
-            <CardDescription>
-                Recovery codes let you regain access if you lose your 2FA
-                device. Store them in a secure password manager.
-            </CardDescription>
-        </CardHeader>
-        <CardContent>
+    <UCard class="w-full">
+        <template #header>
+            <div class="space-y-2">
+                <h3
+                    class="flex items-center gap-2 font-medium text-highlighted"
+                >
+                    <UIcon name="i-lucide-lock-keyhole" class="size-4" />
+                    {{ $t('2FA recovery codes') }}
+                </h3>
+                <p class="text-sm text-muted">
+                    {{
+                        $t(
+                            'Recovery codes let you regain access if you lose your 2FA device. Store them in a secure password manager.',
+                        )
+                    }}
+                </p>
+            </div>
+        </template>
+
+        <div class="space-y-4">
             <div
-                class="flex flex-col gap-3 select-none sm:flex-row sm:items-center sm:justify-between"
+                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             >
-                <Button @click="toggleRecoveryCodesVisibility" class="w-fit">
-                    <component
-                        :is="isRecoveryCodesVisible ? EyeOff : Eye"
-                        class="size-4"
-                    />
-                    {{ isRecoveryCodesVisible ? 'Hide' : 'View' }} recovery
-                    codes
-                </Button>
+                <UButton
+                    color="neutral"
+                    variant="outline"
+                    :icon="
+                        isRecoveryCodesVisible
+                            ? 'i-lucide-eye-off'
+                            : 'i-lucide-eye'
+                    "
+                    :label="
+                        $t(
+                            isRecoveryCodesVisible
+                                ? 'Hide recovery codes'
+                                : 'View recovery codes',
+                        )
+                    "
+                    @click="toggleRecoveryCodesVisibility"
+                />
 
                 <Form
                     v-if="isRecoveryCodesVisible && recoveryCodesList.length"
                     v-bind="regenerateRecoveryCodes.form()"
-                    method="post"
                     :options="{ preserveScroll: true }"
                     @success="fetchRecoveryCodes"
                     #default="{ processing }"
                 >
-                    <Button
-                        variant="secondary"
+                    <UButton
                         type="submit"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-refresh-cw"
+                        :loading="processing"
                         :disabled="processing"
-                    >
-                        <RefreshCw /> Regenerate codes
-                    </Button>
+                        :label="$t('Regenerate codes')"
+                    />
                 </Form>
             </div>
-            <div
-                :class="[
-                    'relative overflow-hidden transition-all duration-300',
-                    isRecoveryCodesVisible
-                        ? 'h-auto opacity-100'
-                        : 'h-0 opacity-0',
-                ]"
-            >
-                <div v-if="errors?.length" class="mt-6">
-                    <AlertError :errors="errors" />
-                </div>
-                <div v-else class="mt-3 space-y-3">
+
+            <div v-show="isRecoveryCodesVisible" class="space-y-3">
+                <AlertError v-if="errors.length" :errors="errors" />
+                <template v-else>
                     <div
                         ref="recoveryCodeSectionRef"
-                        class="grid gap-1 rounded-lg bg-muted p-4 font-mono text-sm"
+                        class="grid gap-2 rounded-lg bg-muted p-4 font-mono text-sm text-default"
                     >
-                        <div v-if="!recoveryCodesList.length" class="space-y-2">
-                            <div
-                                v-for="n in 8"
-                                :key="n"
-                                class="h-4 animate-pulse rounded bg-muted-foreground/20"
-                            ></div>
-                        </div>
-                        <div
-                            v-else
-                            v-for="(code, index) in recoveryCodesList"
-                            :key="index"
+                        <USkeleton
+                            v-for="n in recoveryCodesList.length ? 0 : 8"
+                            :key="n"
+                            class="h-4"
+                        />
+                        <code
+                            v-for="code in recoveryCodesList"
+                            :key="code"
+                            class="select-all"
                         >
                             {{ code }}
-                        </div>
+                        </code>
                     </div>
-                    <p class="text-xs text-muted-foreground select-none">
-                        Each recovery code can be used once to access your
-                        account and will be removed after use. If you need more,
-                        click
-                        <span class="font-bold">Regenerate codes</span> above.
+                    <p class="text-xs text-muted">
+                        {{
+                            $t(
+                                'Each recovery code can be used once to access your account and will be removed after use. If you need more, use Regenerate codes above.',
+                            )
+                        }}
                     </p>
-                </div>
+                </template>
             </div>
-        </CardContent>
-    </Card>
+        </div>
+    </UCard>
 </template>

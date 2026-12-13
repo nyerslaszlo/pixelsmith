@@ -2,14 +2,12 @@
 import type { LinkComponentBaseProps, Method } from '@inertiajs/core';
 import { Link } from '@inertiajs/vue3';
 
-type Props = {
+defineProps<{
     href: LinkComponentBaseProps['href'];
     tabindex?: number;
     method?: Method;
     as?: string;
-};
-
-defineProps<Props>();
+}>();
 </script>
 
 <template>
@@ -18,7 +16,7 @@ defineProps<Props>();
         :tabindex="tabindex"
         :method="method"
         :as="as"
-        class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
+        class="decoration-muted font-medium text-default underline underline-offset-4 transition-colors hover:text-primary hover:decoration-current"
     >
         <slot />
     </Link>

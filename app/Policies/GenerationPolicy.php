@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Policies;
+
+use App\Enums\UserRole;
+use App\Models\Generation;
+use App\Models\User;
+
+class GenerationPolicy
+{
+    public function view(User $user, Generation $generation): bool
+    {
+        return $user->role === UserRole::Admin || $generation->user_id === $user->id;
+    }
+
+    public function retry(User $user, Generation $generation): bool
+    {
+        return $generation->user_id === $user->id;
+    }
+
+    public function viewDiagnostics(User $user, Generation $generation): bool
+    {
+        return $user->role === UserRole::Admin;
+    }
+}
