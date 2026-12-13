@@ -22,6 +22,69 @@ setLayoutProps({
     ],
 });
 
+const failureCopy = computed(() => {
+    const failure = props.generation.failure;
+
+    if (!failure) return null;
+
+    if (failure.type === 'ambiguous') {
+        return {
+            title: trans('The provider outcome is not yet known'),
+            description:
+                props.generation.job?.status === 'pending'
+                    ? trans(
+                          'The provider response was uncertain. A retry is scheduled with the original request, so no duplicate generation will be created.',
+                      )
+                    : trans(
+                          'Automatic attempts could not confirm the outcome. Check back later and do not create a duplicate request.',
+                      ),
+        };
+    }
+
+    const copy = {
+        service_unavailable: {
+            title: 'Generation is temporarily unavailable',
+            description:
+                'The provider could not accept this request. Try again later or contact support if the problem continues. No charge applies.',
+        },
+        content_policy: {
+            title: 'The request was not accepted',
+            description:
+                'Revise the prompt and reference images to comply with the provider content policy, then obtain a fresh quote. No charge applies.',
+        },
+        invalid_request: {
+            title: 'The request could not be submitted',
+            description:
+                'Review the prompt, size, quality and reference images before starting a new request. No charge applies.',
+        },
+        submission_conflict: {
+            title: 'This request could not be submitted safely',
+            description:
+                'Start a new request from Generate rather than resubmitting this one. No charge applies.',
+        },
+        daily_limit: {
+            title: 'The daily generation limit has been reached',
+            description:
+                'Try a new request after midnight UTC. No charge applies and this request will not retry automatically.',
+        },
+        provider_unavailable: {
+            title: 'The provider is temporarily unable to accept this request',
+            description:
+                'Automatic attempts have finished. Try a new request later. No charge applies.',
+        },
+        generation_failed: {
+            title: 'This generation did not produce an image',
+            description:
+                'No charge applies. You can return to Generate to revise the request and obtain a fresh quote.',
+        },
+    } as const;
+
+    return {
+        title: trans(copy[failure.type].title),
+        description: trans(copy[failure.type].description),
+    };
+});
+
 const estimates = computed(() => [
     {
         key: 'minimum',
@@ -108,7 +171,15 @@ function statusColor(
         </div>
 
         <UAlert
-            v-if="generation.status === 'queued'"
+            v-if="generation.failure?.type === 'ambiguous'"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-cloud-alert"
+            :title="failureCopy?.title"
+            :description="failureCopy?.description"
+        />
+        <UAlert
+            v-else-if="generation.status === 'queued'"
             color="info"
             variant="soft"
             icon="i-lucide-clock-3"
@@ -144,12 +215,8 @@ function statusColor(
             color="error"
             variant="soft"
             icon="i-lucide-circle-x"
-            :title="$t('This generation did not produce an image')"
-            :description="
-                $t(
-                    'No charge applies. You can return to Generate to revise the request and obtain a fresh quote.',
-                )
-            "
+            :title="failureCopy?.title"
+            :description="failureCopy?.description"
         />
 
         <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -396,5 +463,187 @@ function statusColor(
                 </UCard>
             </div>
         </div>
+
+        <UCard v-if="generation.diagnostics" class="border-warning/40">
+            <div class="space-y-6">
+                <div>
+                    <h2 class="font-semibold text-highlighted">
+                        {{ $t('Administrator diagnostics') }}
+                    </h2>
+                    <p class="mt-1 text-sm text-muted">
+                        {{
+                            $t(
+                                'Sanitized provider and queue details. Raw provider messages, payloads, credentials and signatures are never included.',
+                            )
+                        }}
+                    </p>
+                </div>
+
+                <dl class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                    <div>
+                        <dt class="font-medium text-highlighted">
+                            {{ $t('Owner') }}
+                        </dt>
+                        <dd class="mt-1 text-muted">
+                            {{ generation.diagnostics.owner.name }}
+                        </dd>
+                        <dd class="text-muted">
+                            {{ generation.diagnostics.owner.email }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium text-highlighted">
+                            {{ $t('Provider generation ID') }}
+                        </dt>
+                        <dd class="mt-1 font-mono break-all text-muted">
+                            {{ generation.diagnostics.provider_id ?? '—' }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium text-highlighted">
+                            {{ $t('Provider error code') }}
+                        </dt>
+                        <dd class="mt-1 font-mono break-all text-muted">
+                            {{
+                                generation.diagnostics.provider_error_code ??
+                                '—'
+                            }}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="font-medium text-highlighted">
+                            {{ $t('Background jobs') }}
+                        </dt>
+                        <dd class="mt-1 text-muted">
+                            {{ generation.diagnostics.jobs.length }}
+                        </dd>
+                    </div>
+                </dl>
+
+                <ol class="space-y-4">
+                    <li
+                        v-for="(job, jobIndex) in generation.diagnostics.jobs"
+                        :key="`${job.type}-${jobIndex}`"
+                        class="space-y-4 rounded-lg border border-muted p-4"
+                    >
+                        <div class="flex flex-wrap items-center gap-2">
+                            <UBadge
+                                color="neutral"
+                                variant="subtle"
+                                :label="
+                                    $t(
+                                        job.type === 'submission'
+                                            ? 'Submission'
+                                            : 'Reconciliation',
+                                    )
+                                "
+                            />
+                            <UBadge
+                                :color="
+                                    job.status === 'failed'
+                                        ? 'error'
+                                        : job.status === 'completed'
+                                          ? 'success'
+                                          : 'info'
+                                "
+                                variant="subtle"
+                                :label="
+                                    $t(
+                                        job.status.charAt(0).toUpperCase() +
+                                            job.status.slice(1),
+                                    )
+                                "
+                            />
+                            <span class="text-sm text-muted">
+                                {{
+                                    $t('Provider attempts: :count', {
+                                        count: String(job.attempts),
+                                    })
+                                }}
+                            </span>
+                        </div>
+
+                        <div
+                            v-if="job.failure_code || job.failure_message"
+                            class="space-y-1"
+                        >
+                            <p
+                                v-if="job.failure_code"
+                                class="font-mono text-sm break-all text-highlighted"
+                            >
+                                {{ job.failure_code }}
+                            </p>
+                            <p
+                                v-if="job.failure_message"
+                                class="text-sm text-muted"
+                            >
+                                {{ job.failure_message }}
+                            </p>
+                        </div>
+
+                        <dl
+                            class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3"
+                        >
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Queue UUID') }}
+                                </dt>
+                                <dd class="mt-1 font-mono break-all text-muted">
+                                    {{ job.queue_uuid ?? '—' }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Queued') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.queued_at) }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Next available') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.available_at) }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Started') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.started_at) }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Last provider attempt') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.last_attempt_at) }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Finished') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.finished_at) }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="font-medium text-highlighted">
+                                    {{ $t('Failed at') }}
+                                </dt>
+                                <dd class="mt-1 text-muted">
+                                    {{ formatDate(job.failed_at) }}
+                                </dd>
+                            </div>
+                        </dl>
+                    </li>
+                </ol>
+            </div>
+        </UCard>
     </div>
 </template>

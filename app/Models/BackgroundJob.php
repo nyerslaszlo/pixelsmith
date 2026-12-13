@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
+use Database\Factories\BackgroundJobFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $queued_at
  * @property Carbon|null $available_at
  * @property Carbon|null $started_at
+ * @property Carbon|null $last_attempt_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $failed_at
  * @property Carbon $created_at
@@ -34,11 +36,11 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'generation_id', 'user_id', 'type', 'status', 'queue_uuid', 'attempts',
     'progress', 'failure_code', 'failure_message', 'queued_at', 'available_at',
-    'started_at', 'finished_at', 'failed_at',
+    'started_at', 'last_attempt_at', 'finished_at', 'failed_at',
 ])]
 class BackgroundJob extends Model
 {
-    /** @use HasFactory<\Database\Factories\BackgroundJobFactory> */
+    /** @use HasFactory<BackgroundJobFactory> */
     use HasFactory;
 
     protected $attributes = [
@@ -67,6 +69,7 @@ class BackgroundJob extends Model
             'queued_at' => 'datetime',
             'available_at' => 'datetime',
             'started_at' => 'datetime',
+            'last_attempt_at' => 'datetime',
             'finished_at' => 'datetime',
             'failed_at' => 'datetime',
         ];

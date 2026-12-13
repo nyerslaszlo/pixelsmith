@@ -1,12 +1,14 @@
 <?php
 
+use App\Enums\BackgroundJobStatus;
+use App\Generations\MergeProviderGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
+use App\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 
 use function Pest\Laravel\actingAs;
 
@@ -164,13 +166,13 @@ test('a queued submission waits for global active-generation capacity without ca
     $generation = Generation::query()->latest('id')->firstOrFail();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
-        app(App\Pixelforge\PixelforgeClient::class),
-        app(App\Generations\MergeProviderGeneration::class),
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
     );
 
     $backgroundJob->refresh();
-    expect($backgroundJob->status)->toBe(App\Enums\BackgroundJobStatus::Pending)
-        ->and($backgroundJob->attempts)->toBe(1)
+    expect($backgroundJob->status)->toBe(BackgroundJobStatus::Pending)
+        ->and($backgroundJob->attempts)->toBe(0)
         ->and($backgroundJob->available_at?->toDateTimeString())->toBe(now()->addSeconds(5)->toDateTimeString())
         ->and($backgroundJob->progress)->toBeNull()
         ->and($generation->refresh()->provider_id)->toBeNull();

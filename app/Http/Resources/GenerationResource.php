@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\GenerationStatus;
+use App\Models\BackgroundJob;
 use App\Models\Generation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,6 +11,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Generation */
 class GenerationResource extends JsonResource
 {
+    public function __construct(mixed $resource, private bool $includeDiagnostics = false)
+    {
+        parent::__construct($resource);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -20,6 +27,11 @@ class GenerationResource extends JsonResource
             'reference_images' => $this->reference_images,
             'status' => $this->status->value,
             'stalled' => $this->stalled,
+            'failure' => $this->publicFailure(),
+            'diagnostics' => $this->when(
+                $this->includeDiagnostics && ($request->user()?->can('viewDiagnostics', $this->resource) ?? false),
+                fn (): array => $this->diagnostics(),
+            ),
             'quote' => [
                 'rates' => $this->quote_rates,
                 'markup_percentage' => $this->markup_percentage,
@@ -50,6 +62,61 @@ class GenerationResource extends JsonResource
                 'started_at' => $this->latestBackgroundJob->started_at?->toJSON(),
                 'finished_at' => $this->latestBackgroundJob->finished_at?->toJSON(),
             ],
+        ];
+    }
+
+    /** @return array{type: string}|null */
+    private function publicFailure(): ?array
+    {
+        $job = $this->latestBackgroundJob;
+        $code = $job?->failure_code;
+
+        if (! $this->status->isTerminal() && in_array($code, ['network_outcome_unknown', 'unexpected_submission_error'], true)) {
+            return ['type' => 'ambiguous'];
+        }
+
+        if ($this->status !== GenerationStatus::Failed) {
+            return null;
+        }
+
+        $type = match ($code ?? $this->provider_error_code) {
+            'invalid_api_key' => 'service_unavailable',
+            'content_policy_violation' => 'content_policy',
+            'validation_failed' => 'invalid_request',
+            'idempotency_key_reused' => 'submission_conflict',
+            'daily_limit_exceeded' => 'daily_limit',
+            'rate_limit_exceeded', 'concurrency_limit_exceeded', 'overloaded', 'unexpected_provider_response' => 'provider_unavailable',
+            default => 'generation_failed',
+        };
+
+        return ['type' => $type];
+    }
+
+    /** @return array<string, mixed> */
+    private function diagnostics(): array
+    {
+        return [
+            'owner' => [
+                'name' => $this->user->name,
+                'email' => $this->user->email,
+            ],
+            'provider_id' => $this->provider_id,
+            'provider_error_code' => $this->provider_error_code,
+            'jobs' => $this->backgroundJobs->map(fn (BackgroundJob $job): array => [
+                'type' => $job->type->value,
+                'status' => $job->status->value,
+                'queue_uuid' => $job->queue_uuid,
+                'attempts' => $job->attempts,
+                'progress' => $job->progress,
+                'failure_code' => $job->failure_code,
+                'failure_message' => $job->failure_message,
+                'queued_at' => $job->queued_at->toJSON(),
+                'available_at' => $job->available_at?->toJSON(),
+                'started_at' => $job->started_at?->toJSON(),
+                'last_attempt_at' => $job->last_attempt_at?->toJSON(),
+                'finished_at' => $job->finished_at?->toJSON(),
+                'failed_at' => $job->failed_at?->toJSON(),
+            ])->all(),
         ];
     }
 

@@ -17,6 +17,35 @@ export type GenerationJob = {
     finished_at: string | null;
 };
 
+export type GenerationFailureType =
+    | 'ambiguous'
+    | 'service_unavailable'
+    | 'content_policy'
+    | 'invalid_request'
+    | 'submission_conflict'
+    | 'daily_limit'
+    | 'provider_unavailable'
+    | 'generation_failed';
+
+export type GenerationJobDiagnostics = GenerationJob & {
+    queue_uuid: string | null;
+    attempts: number;
+    failure_code: string | null;
+    failure_message: string | null;
+    last_attempt_at: string | null;
+    failed_at: string | null;
+};
+
+export type GenerationDiagnostics = {
+    owner: {
+        name: string;
+        email: string;
+    };
+    provider_id: string | null;
+    provider_error_code: string | null;
+    jobs: GenerationJobDiagnostics[];
+};
+
 export type Generation = {
     uuid: string;
     prompt: string;
@@ -25,6 +54,8 @@ export type Generation = {
     reference_images: string[];
     status: GenerationStatus;
     stalled: boolean;
+    failure: { type: GenerationFailureType } | null;
+    diagnostics?: GenerationDiagnostics;
     quote: {
         rates: Record<string, string>;
         markup_percentage: string;
