@@ -1,11 +1,24 @@
 import { createInertiaApp } from '@inertiajs/vue3';
+import { configureEcho } from '@laravel/echo-vue';
+import UApp from '@nuxt/ui/components/App.vue';
+import ui from '@nuxt/ui/vue-plugin';
+import { i18nVue } from 'laravel-vue-i18n';
+import { createApp, createSSRApp, h } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 
+configureEcho({
+    broadcaster: 'reverb',
+});
+
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const languages = import.meta.glob('../../lang/*.json', {
+    eager: true,
+    import: 'default',
+}) as Record<string, Record<string, string>>;
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -21,14 +34,29 @@ void createInertiaApp({
                 return AppLayout;
         }
     },
-    withApp: (app) => {
+    setup({ el, App, props, plugin }) {
+        const root = { render: () => h(UApp, () => h(App, props)) };
+        const app = el === null ? createSSRApp(root) : createApp(root);
+
+        app.use(plugin);
+        app.use(ui);
+        app.use(i18nVue, {
+            lang: 'en',
+            resolve: (lang) => languages[`../../lang/${lang}.json`] ?? {},
+        });
         app.directive('focus', {
-            mounted: (el: HTMLElement, shouldFocus) => {
+            mounted: (element: HTMLElement, shouldFocus) => {
                 if (shouldFocus.value !== false) {
-                    el.focus();
+                    element.focus();
                 }
             },
         });
+
+        if (el !== null) {
+            app.mount(el);
+        }
+
+        return app;
     },
     progress: {
         color: '#4B5563',

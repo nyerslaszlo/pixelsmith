@@ -1,11 +1,14 @@
-php_version: "8.5"
+php_version: '8.5'
+node_version: '24'
 framework: laravel
-framework_version: "13"
+framework_version: '13'
 secured: true
 services:
-  - mailpit
-  - redis
+    - mailpit
+    - postgres:
+          version: '18'
 workers:
-  - queue
-  - schedule
-  - vite
+    - queue
+    - reverb
+    - schedule
+    - vite
