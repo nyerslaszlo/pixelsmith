@@ -12,7 +12,7 @@ defineProps<{
         <dl class="space-y-4 text-sm">
             <div>
                 <dt class="font-medium text-highlighted">
-                    {{ $t('Current queued state') }}
+                    {{ $t('Current state') }}
                 </dt>
                 <dd class="mt-1 text-muted">
                     <template v-if="generation.job">
