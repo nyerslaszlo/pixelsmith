@@ -8,6 +8,7 @@ use App\Models\Generation;
 use App\Pricing\GenerationPricingCalculator;
 use App\Pricing\TokenRates;
 use App\Pricing\TokenUsage;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -28,20 +29,26 @@ class MergeProviderGeneration
 
         if (! $authoritative && ($generation->status->isTerminal() || $incoming->rank() < $generation->status->rank())) {
             if ($generation->stalled) {
-                $generation->update(['stalled' => false]);
+                $generation->update([
+                    'stalled' => $this->isStalled(
+                        $generation->status,
+                        $generation->accepted_at ?? $generation->submitted_at ?? $generation->created_at,
+                    ),
+                ]);
             }
 
             return $generation;
         }
 
+        $acceptedAt = $generation->accepted_at ?? now();
         $rates = TokenRates::fromArray($payload['rates']);
         $providerErrorCode = $payload['error']['code'] ?? null;
         $generation->fill([
             'provider_id' => $payload['id'],
             'status' => $incoming,
-            'stalled' => false,
+            'stalled' => $this->isStalled($incoming, $acceptedAt),
             'locked_rates' => $rates->toArray(),
-            'accepted_at' => $generation->accepted_at ?? now(),
+            'accepted_at' => $acceptedAt,
             'provider_created_at' => $this->timestamp($payload['created_at']),
             'provider_started_at' => $this->timestamp($payload['started_at']),
             'provider_completed_at' => $this->timestamp($payload['completed_at']),
@@ -105,6 +112,13 @@ class MergeProviderGeneration
             'started_at' => ['nullable', 'date'],
             'completed_at' => ['nullable', 'date'],
         ];
+    }
+
+    private function isStalled(GenerationStatus $status, CarbonInterface $acceptedAt): bool
+    {
+        return ! $status->isTerminal() && $acceptedAt->lessThanOrEqualTo(
+            now()->subSeconds((int) config('pixelforge.reconciliation.stalled_after_seconds')),
+        );
     }
 
     private function timestamp(?string $timestamp): ?Carbon

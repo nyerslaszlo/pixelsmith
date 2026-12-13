@@ -2,7 +2,6 @@
 
 namespace App\Generations;
 
-use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
 use App\Jobs\ReconcileGeneration;
 use App\Models\Generation;
@@ -75,12 +74,7 @@ class ProcessPixelforgeWebhook
                         processingState: 'terminal_conflict',
                         processingError: 'The provider delivered a conflicting terminal state; authoritative retrieval was queued.',
                     );
-                    $backgroundJob = $generation->backgroundJobs()->create([
-                        'user_id' => $generation->user_id,
-                        'type' => BackgroundJobType::Reconciliation,
-                        'queued_at' => now(),
-                    ]);
-                    DB::afterCommit(fn () => ReconcileGeneration::dispatch($backgroundJob->id));
+                    ReconcileGeneration::schedule($generation, 0, resolveTerminalConflict: true);
 
                     return $receipt;
                 }

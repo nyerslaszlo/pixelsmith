@@ -212,6 +212,18 @@ function statusColor(
             :description="failureCopy?.description"
         />
         <UAlert
+            v-else-if="generation.stalled"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-clock-alert"
+            :title="$t('Taking longer than expected')"
+            :description="
+                $t(
+                    'Pixelforge has not returned a final result yet. Your request is still being checked automatically; check back later and do not create a duplicate request.',
+                )
+            "
+        />
+        <UAlert
             v-else-if="generation.status === 'queued'"
             color="info"
             variant="soft"
@@ -595,6 +607,10 @@ function statusColor(
                                 }}
                             </span>
                         </div>
+
+                        <p v-if="job.progress" class="text-sm text-muted">
+                            {{ job.progress }}
+                        </p>
 
                         <div
                             v-if="job.failure_code || job.failure_message"

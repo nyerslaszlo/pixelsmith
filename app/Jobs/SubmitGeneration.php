@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\BackgroundJobStatus;
+use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
 use App\Generations\MergeProviderGeneration;
 use App\Models\BackgroundJob;
@@ -102,6 +103,13 @@ class SubmitGeneration implements ShouldQueue
                 ->firstOrFail();
             $merge->apply($generation, $response->json());
 
+            if (! $generation->status->isTerminal()) {
+                ReconcileGeneration::schedule(
+                    $generation,
+                    (int) config('pixelforge.reconciliation.initial_delay_seconds'),
+                );
+            }
+
             $backgroundJob->refresh()->update([
                 'status' => BackgroundJobStatus::Completed,
                 'progress' => null,
@@ -133,14 +141,20 @@ class SubmitGeneration implements ShouldQueue
 
     private function retry(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
     {
-        if ($backgroundJob->attempts >= (int) config('pixelforge.retries.maximum_attempts')) {
+        $maximumAttempts = (int) config('pixelforge.retries.maximum_attempts');
+
+        if ($backgroundJob->attempts >= $maximumAttempts && ! $failure->ambiguous) {
             $this->failSubmission($backgroundJob, $failure);
 
             return;
         }
 
-        $backoff = (int) config('pixelforge.retries.backoff_seconds') * (2 ** ($backgroundJob->attempts - 1));
-        $delay = max($backoff, $failure->retryAfter ?? 0);
+        if ($failure->ambiguous && $backgroundJob->attempts >= $maximumAttempts) {
+            $delay = (int) config('pixelforge.reconciliation.interval_seconds');
+        } else {
+            $backoff = (int) config('pixelforge.retries.backoff_seconds') * (2 ** ($backgroundJob->attempts - 1));
+            $delay = max($backoff, $failure->retryAfter ?? 0);
+        }
         DB::transaction(function () use ($backgroundJob, $failure, $delay): void {
             $generation = Generation::query()
                 ->whereKey($backgroundJob->generation_id)
@@ -180,12 +194,6 @@ class SubmitGeneration implements ShouldQueue
             ]);
 
             if ($generation->status->isTerminal()) {
-                return;
-            }
-
-            if ($failure->ambiguous) {
-                $generation->update(['stalled' => true]);
-
                 return;
             }
 
@@ -229,7 +237,19 @@ class SubmitGeneration implements ShouldQueue
             ]);
 
             if (! $backgroundJob->generation->status->isTerminal()) {
-                $backgroundJob->generation->update(['stalled' => true]);
+                $generation = $backgroundJob->generation;
+                $generation->update(['stalled' => true]);
+                $delay = (int) config('pixelforge.reconciliation.interval_seconds');
+                $recovery = $generation->backgroundJobs()->create([
+                    'user_id' => $generation->user_id,
+                    'type' => BackgroundJobType::Submission,
+                    'progress' => 'Recovery is scheduled with the original provider idempotency key.',
+                    'failure_code' => 'unexpected_submission_error',
+                    'failure_message' => 'The previous submission job stopped before the provider outcome was known.',
+                    'queued_at' => now(),
+                    'available_at' => now()->addSeconds($delay),
+                ]);
+                DB::afterCommit(fn () => self::dispatch($recovery->id)->delay($delay));
             }
         });
 
