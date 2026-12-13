@@ -7,55 +7,12 @@ use Illuminate\Support\Facades\Http;
 
 use function Pest\Laravel\actingAs;
 
-/**
- * @return array<string, mixed>
- */
-function generationQuotePricingPayload(): array
-{
-    return [
-        'object' => 'pricing',
-        'currency' => 'usd',
-        'unit' => 'per_1m_tokens',
-        'rates' => [
-            'input_text_tokens' => '5.00',
-            'input_image_tokens' => '10.00',
-            'output_tokens' => '40.00',
-            'reasoning_tokens' => '12.50',
-        ],
-        'tokens' => [
-            'characters_per_text_token' => 4,
-            'text_token_variance' => 0.15,
-            'per_reference_image' => 765,
-            'output' => [
-                'low' => [
-                    '1024x1024' => 280,
-                    '1536x1024' => 420,
-                    '1024x1536' => 420,
-                ],
-                'medium' => [
-                    '1024x1024' => 1100,
-                    '1536x1024' => 1650,
-                    '1024x1536' => 1650,
-                ],
-                'high' => [
-                    '1024x1024' => 4300,
-                    '1536x1024' => 6450,
-                    '1024x1536' => 6450,
-                ],
-            ],
-            'reasoning' => [
-                'low' => ['min' => 0, 'max' => 500],
-                'medium' => ['min' => 200, 'max' => 2000],
-                'high' => ['min' => 1000, 'max' => 8000],
-            ],
-        ],
-    ];
-}
+require_once __DIR__.'/../../Fixtures/pixelforge.php';
 
 function fakeGenerationQuotePricing(): void
 {
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(generationQuotePricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
 }
 
@@ -64,7 +21,7 @@ test('a quote returns documented exact estimates with pricing and markup snapsho
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
 
-    actingAs($user)
+    $quote = actingAs($user)
         ->postJson(route('generations.quote'), [
             'prompt' => str_repeat('a', 400),
             'size' => '1536x1024',
@@ -74,50 +31,52 @@ test('a quote returns documented exact estimates with pricing and markup snapsho
                 'https://example.com/second.png',
             ],
         ])
-        ->assertOk()
-        ->assertExactJson([
-            'currency' => 'usd',
-            'markup_percentage' => '25.000000000',
-            'rates' => [
-                'input_text_tokens' => '5.00',
-                'input_image_tokens' => '10.00',
-                'output_tokens' => '40.00',
-                'reasoning_tokens' => '12.50',
+        ->assertOk();
+    $quote->assertExactJson([
+        'quote_token' => $quote->json('quote_token'),
+        'currency' => 'usd',
+        'markup_percentage' => '25.000000000',
+        'rates' => [
+            'input_text_tokens' => '5.00',
+            'input_image_tokens' => '10.00',
+            'output_tokens' => '40.00',
+            'reasoning_tokens' => '12.50',
+        ],
+        'estimates' => [
+            'minimum' => [
+                'tokens' => [
+                    'input_text_tokens' => 85,
+                    'input_image_tokens' => 1530,
+                    'output_tokens' => 6450,
+                    'reasoning_tokens' => 1000,
+                ],
+                'provider_cost' => '0.286225000',
+                'user_charge' => '0.357781250',
             ],
-            'estimates' => [
-                'minimum' => [
-                    'tokens' => [
-                        'input_text_tokens' => 85,
-                        'input_image_tokens' => 1530,
-                        'output_tokens' => 6450,
-                        'reasoning_tokens' => 1000,
-                    ],
-                    'provider_cost' => '0.286225000',
-                    'user_charge' => '0.357781250',
+            'nominal' => [
+                'tokens' => [
+                    'input_text_tokens' => 100,
+                    'input_image_tokens' => 1530,
+                    'output_tokens' => 6450,
+                    'reasoning_tokens' => 4500,
                 ],
-                'nominal' => [
-                    'tokens' => [
-                        'input_text_tokens' => 100,
-                        'input_image_tokens' => 1530,
-                        'output_tokens' => 6450,
-                        'reasoning_tokens' => 4500,
-                    ],
-                    'provider_cost' => '0.330050000',
-                    'user_charge' => '0.412562500',
-                ],
-                'maximum' => [
-                    'tokens' => [
-                        'input_text_tokens' => 115,
-                        'input_image_tokens' => 1530,
-                        'output_tokens' => 6450,
-                        'reasoning_tokens' => 8000,
-                    ],
-                    'provider_cost' => '0.373875000',
-                    'user_charge' => '0.467343750',
-                ],
+                'provider_cost' => '0.330050000',
+                'user_charge' => '0.412562500',
             ],
-        ]);
+            'maximum' => [
+                'tokens' => [
+                    'input_text_tokens' => 115,
+                    'input_image_tokens' => 1530,
+                    'output_tokens' => 6450,
+                    'reasoning_tokens' => 8000,
+                ],
+                'provider_cost' => '0.373875000',
+                'user_charge' => '0.467343750',
+            ],
+        ],
+    ]);
 
+    expect($quote->json('quote_token'))->toBeUuid();
     Http::assertSent(fn ($request) => $request->url() === 'https://pixelforge.promptedit.dev/v1/pricing'
         && ! $request->hasHeader('Authorization'));
 });
@@ -167,7 +126,7 @@ test('prompt token estimates count unicode characters rather than bytes', functi
 });
 
 test('only the final user charge is rounded half up to nine decimals', function () {
-    $pricing = generationQuotePricingPayload();
+    $pricing = pixelforgePricingPayload();
     $pricing['rates']['input_text_tokens'] = '0.001';
     $pricing['tokens']['output']['low']['1024x1024'] = 0;
     $pricing['tokens']['reasoning']['low'] = ['min' => 0, 'max' => 0];
@@ -188,6 +147,33 @@ test('only the final user charge is rounded half up to nine decimals', function 
         ->assertJsonPath('estimates.nominal.user_charge', '0.000000002')
         ->assertJsonPath('estimates.maximum.provider_cost', '0.000000002')
         ->assertJsonPath('estimates.maximum.user_charge', '0.000000003');
+});
+
+test('a one token nano rate keeps its exact provider cost through the public quote seam', function () {
+    $pricing = pixelforgePricingPayload();
+    $pricing['rates'] = [
+        'input_text_tokens' => '0.000000001',
+        'input_image_tokens' => '0',
+        'output_tokens' => '0',
+        'reasoning_tokens' => '0',
+    ];
+    $pricing['tokens']['output']['low']['1024x1024'] = 0;
+    $pricing['tokens']['reasoning']['low'] = ['min' => 0, 'max' => 0];
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response($pricing),
+    ]);
+    ApplicationSetting::current()->update(['markup_percentage' => '0']);
+    $user = User::factory()->create();
+
+    actingAs($user)
+        ->postJson(route('generations.quote'), [
+            'prompt' => 'a',
+            'size' => '1024x1024',
+            'quality' => 'low',
+        ])
+        ->assertOk()
+        ->assertJsonPath('estimates.nominal.provider_cost', '0.000000000000001')
+        ->assertJsonPath('estimates.nominal.user_charge', '0.000000000');
 });
 
 test('public provider pricing is cached briefly across quote requests', function () {
@@ -255,7 +241,7 @@ test('a failed pricing request can be retried without caching the failure', func
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::sequence()
             ->push([], 503)
-            ->push(generationQuotePricingPayload()),
+            ->push(pixelforgePricingPayload()),
     ]);
     $user = User::factory()->create();
     $input = [

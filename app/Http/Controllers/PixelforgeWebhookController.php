@@ -7,6 +7,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use JsonException;
 
+/**
+ * @phpstan-import-type ProviderEvent from ProcessPixelforgeWebhook
+ */
 class PixelforgeWebhookController extends Controller
 {
     public function __invoke(Request $request, ProcessPixelforgeWebhook $process): JsonResponse
@@ -54,7 +57,7 @@ class PixelforgeWebhookController extends Controller
             return response()->json(['message' => 'Webhook event headers do not match the payload.'], 400);
         }
 
-        /** @var array<string, mixed> $event */
+        /** @var ProviderEvent $event */
         $process->handle(
             $event,
             (int) $timestamp,

@@ -7,8 +7,7 @@ import AppLogo from '@/components/AppLogo.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import { dashboard } from '@/routes';
-import { edit as editPricing } from '@/routes/admin/pricing';
-import { create } from '@/routes/generations';
+import { externalNavigation, mainNavigation } from '@/lib/navigation';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
@@ -23,42 +22,15 @@ withDefaults(
 const page = usePage();
 const auth = computed(() => page.props.auth);
 
-const mainNavItems = computed<NavigationMenuItem[]>(() => [
-    {
-        label: trans('Dashboard'),
-        to: dashboard().url,
-        icon: 'i-lucide-layout-grid',
-    },
-    {
-        label: trans('Generate'),
-        to: create().url,
-        icon: 'i-lucide-sparkles',
-    },
-    ...(auth.value.user.role === 'admin'
-        ? [
-              {
-                  label: trans('Pricing settings'),
-                  to: editPricing().url,
-                  icon: 'i-lucide-badge-percent',
-              },
-          ]
-        : []),
-]);
+const mainNavItems = computed<NavigationMenuItem[]>(() =>
+    mainNavigation(auth.value.user.role === 'admin').filter(
+        (item) => item.key !== 'history',
+    ),
+);
 
-const rightNavItems = computed<NavigationMenuItem[]>(() => [
-    {
-        label: trans('Repository'),
-        to: 'https://github.com/laravel/vue-starter-kit',
-        target: '_blank',
-        icon: 'i-lucide-folder-git-2',
-    },
-    {
-        label: trans('Documentation'),
-        to: 'https://laravel.com/docs/starter-kits#vue',
-        target: '_blank',
-        icon: 'i-lucide-book-open',
-    },
-]);
+const rightNavItems = computed<NavigationMenuItem[]>(() =>
+    externalNavigation(),
+);
 
 const mobileNavItems = computed<NavigationMenuItem[][]>(() => [
     mainNavItems.value,

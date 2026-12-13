@@ -10,6 +10,7 @@ class StoreGenerationRequest extends GenerationInputRequest
         return [
             ...parent::rules(),
             'submission_uuid' => ['required', 'uuid'],
+            'quote_token' => ['required', 'uuid'],
         ];
     }
 }

@@ -7,6 +7,7 @@ use App\Generations\MergeProviderGeneration;
 use App\Jobs\ReconcileGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\BackgroundJob;
+use App\Models\Generation;
 use App\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +21,7 @@ function runSubmissionJob(BackgroundJob $backgroundJob): SubmitGeneration
     return $job;
 }
 
-/** @return array<string, mixed> */
+/** @return array{id: string, object: string, status: string, rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, image_url: null, image_url_expires_at: null, usage: null, error: null, created_at: string, started_at: null, completed_at: null} */
 function acceptedSubmissionPayload(): array
 {
     return [
@@ -63,14 +64,36 @@ test('an ambiguous network failure retries with exponential backoff without chan
         ->and($backgroundJob->last_attempt_at?->toIso8601String())->toBe(now()->toIso8601String())
         ->and($backgroundJob->available_at?->toIso8601String())->toBe(now()->addSeconds(5)->toIso8601String())
         ->and($backgroundJob->generation->status)->toBe(GenerationStatus::Queued)
-        ->and($backgroundJob->generation->stalled)->toBeTrue()
+        ->and($backgroundJob->generation->stalled)->toBeFalse()
         ->and($backgroundJob->generation->completed_at)->toBeNull();
     Http::assertSentCount(1);
     Event::assertDispatched(GenerationUpdated::class, function (GenerationUpdated $event) use ($backgroundJob): bool {
         return $event->generation->is($backgroundJob->generation)
-            && $event->generation->stalled;
+            && ! $event->generation->stalled;
     });
 });
+
+test('an ambiguous network outcome becomes stalled only at the five minute boundary', function (int $elapsed, bool $stalled) {
+    $this->freezeTime();
+    config()->set('pixelforge.api_key', 'test-key');
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/generations' => Http::failedConnection(),
+    ]);
+    $generation = Generation::factory()->create([
+        'submitted_at' => now()->subSeconds($elapsed),
+        'created_at' => now()->subSeconds($elapsed),
+    ]);
+    $backgroundJob = BackgroundJob::factory()->for($generation)->for($generation->user)->create();
+
+    runSubmissionJob($backgroundJob)->assertReleased(5);
+
+    expect($generation->refresh()->stalled)->toBe($stalled)
+        ->and($generation->status)->toBe(GenerationStatus::Queued);
+})->with([
+    'just before five minutes' => [299, false],
+    'exactly five minutes' => [300, true],
+]);
 
 test('transient provider rejections respect Retry-After without exposing provider messages', function (string $code, int $status) {
     $this->freezeTime();
@@ -120,7 +143,7 @@ test('unexpected job failures retain sanitized diagnostics and schedule idempote
         ->and($backgroundJob->failure_message)->toBe('The submission job stopped because of an unexpected application or transport error.')
         ->and($backgroundJob->failure_message)->not->toContain('Bearer credential')
         ->and($backgroundJob->generation->status)->toBe(GenerationStatus::Queued)
-        ->and($backgroundJob->generation->stalled)->toBeTrue()
+        ->and($backgroundJob->generation->stalled)->toBeFalse()
         ->and($backgroundJob->generation->completed_at)->toBeNull()
         ->and($recovery->generation->submission_uuid)->toBe($backgroundJob->generation->submission_uuid)
         ->and($recovery->status)->toBe(BackgroundJobStatus::Pending)
@@ -257,7 +280,7 @@ test('exhausted ambiguous attempts continue with the original key until the prov
         ->and($backgroundJob->available_at?->toIso8601String())->toBe(now()->addMinute()->toIso8601String())
         ->and($backgroundJob->finished_at)->toBeNull()
         ->and($backgroundJob->generation->status)->toBe(GenerationStatus::Queued)
-        ->and($backgroundJob->generation->stalled)->toBeTrue()
+        ->and($backgroundJob->generation->stalled)->toBeFalse()
         ->and($backgroundJob->generation->provider_error_code)->toBeNull()
         ->and($backgroundJob->generation->actual_provider_cost)->toBeNull()
         ->and($backgroundJob->generation->actual_user_charge)->toBeNull()

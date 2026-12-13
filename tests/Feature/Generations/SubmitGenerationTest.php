@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Pixelforge\PixelforgeClient;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -20,50 +21,7 @@ use Illuminate\Support\Facades\Queue;
 
 use function Pest\Laravel\actingAs;
 
-/**
- * @return array<string, mixed>
- */
-function submissionPricingPayload(): array
-{
-    return [
-        'object' => 'pricing',
-        'currency' => 'usd',
-        'unit' => 'per_1m_tokens',
-        'rates' => [
-            'input_text_tokens' => '5.00',
-            'input_image_tokens' => '10.00',
-            'output_tokens' => '40.00',
-            'reasoning_tokens' => '12.50',
-        ],
-        'tokens' => [
-            'characters_per_text_token' => 4,
-            'text_token_variance' => 0.15,
-            'per_reference_image' => 765,
-            'output' => [
-                'low' => [
-                    '1024x1024' => 280,
-                    '1536x1024' => 420,
-                    '1024x1536' => 420,
-                ],
-                'medium' => [
-                    '1024x1024' => 1100,
-                    '1536x1024' => 1650,
-                    '1024x1536' => 1650,
-                ],
-                'high' => [
-                    '1024x1024' => 4300,
-                    '1536x1024' => 6450,
-                    '1024x1536' => 6450,
-                ],
-            ],
-            'reasoning' => [
-                'low' => ['min' => 0, 'max' => 500],
-                'medium' => ['min' => 200, 'max' => 2000],
-                'high' => ['min' => 1000, 'max' => 8000],
-            ],
-        ],
-    ];
-}
+require_once __DIR__.'/../../Fixtures/pixelforge.php';
 
 /**
  * @return array{prompt: string, size: string, quality: string, reference_images: list<string>, submission_uuid: string}
@@ -84,12 +42,12 @@ function submissionInput(): array
 
 test('repeated submissions return one snapshotted generation and dispatch one job and broadcast after commit', function () {
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
     Queue::fake([SubmitGeneration::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
-    $input = submissionInput();
+    $input = confirmPixelforgeQuote($user, submissionInput());
     Event::fake([GenerationUpdated::class]);
 
     actingAs($user)->post(route('generations.store'), $input)
@@ -99,7 +57,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
 
     expect($generation->uuid)->toBeUuid()
         ->and($generation->submission_uuid)->toBe($input['submission_uuid'])
-        ->and($generation->quote_rates)->toBe(submissionPricingPayload()['rates'])
+        ->and($generation->quote_rates)->toBe(pixelforgePricingPayload()['rates'])
         ->and($generation->markup_percentage)->toBe('25.000000000')
         ->and($generation->minimum_provider_cost)->toBe('0.286225000')
         ->and($generation->minimum_user_charge)->toBe('0.357781250')
@@ -125,7 +83,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
 test('the submission job sends stable provider identity and records acceptance separately from its own state', function () {
     config()->set('pixelforge.api_key', 'test-key');
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
         'https://pixelforge.promptedit.dev/v1/generations' => Http::response([
             'id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
             'object' => 'generation',
@@ -138,7 +96,7 @@ test('the submission job sends stable provider identity and records acceptance s
             'image_url' => null,
             'image_url_expires_at' => null,
             'usage' => null,
-            'rates' => submissionPricingPayload()['rates'],
+            'rates' => pixelforgePricingPayload()['rates'],
             'error' => null,
             'created_at' => '2026-11-04T14:03:11Z',
             'started_at' => null,
@@ -148,7 +106,7 @@ test('the submission job sends stable provider identity and records acceptance s
     Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), submissionInput());
+    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
@@ -160,7 +118,7 @@ test('the submission job sends stable provider identity and records acceptance s
     $backgroundJob->refresh();
     expect($generation->provider_id)->toBe('gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K')
         ->and($generation->status)->toBe(GenerationStatus::Queued)
-        ->and($generation->locked_rates)->toBe(submissionPricingPayload()['rates'])
+        ->and($generation->locked_rates)->toBe(pixelforgePricingPayload()['rates'])
         ->and($generation->provider_created_at?->toIso8601ZuluString())->toBe('2026-11-04T14:03:11Z')
         ->and($generation->accepted_at)->not->toBeNull()
         ->and($backgroundJob->status)->toBe(BackgroundJobStatus::Completed)
@@ -178,7 +136,7 @@ test('the submission job sends stable provider identity and records acceptance s
 
 test('an older idempotent replay cannot regress a terminal generation recorded by an early webhook', function () {
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
         'https://pixelforge.promptedit.dev/v1/generations' => Http::response([
             'id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
             'object' => 'generation',
@@ -191,7 +149,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
             'image_url' => null,
             'image_url_expires_at' => null,
             'usage' => null,
-            'rates' => submissionPricingPayload()['rates'],
+            'rates' => pixelforgePricingPayload()['rates'],
             'error' => null,
             'created_at' => '2026-11-04T14:03:11Z',
             'started_at' => null,
@@ -201,12 +159,12 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), submissionInput());
+    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $generation->update([
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
         'status' => GenerationStatus::Succeeded,
-        'locked_rates' => submissionPricingPayload()['rates'],
+        'locked_rates' => pixelforgePricingPayload()['rates'],
         'image_url' => 'https://pixelforge.example/signed-result.png',
         'usage' => [
             'input_text_tokens' => 12,
@@ -242,7 +200,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
 
 test('a terminal idempotent replay stores its result and exact charges', function () {
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
         'https://pixelforge.promptedit.dev/v1/generations' => Http::response([
             'id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
             'object' => 'generation',
@@ -261,7 +219,7 @@ test('a terminal idempotent replay stores its result and exact charges', functio
                 'reasoning_tokens' => 3184,
                 'total_tokens' => 10411,
             ],
-            'rates' => submissionPricingPayload()['rates'],
+            'rates' => pixelforgePricingPayload()['rates'],
             'error' => null,
             'created_at' => '2026-11-04T14:03:11Z',
             'started_at' => '2026-11-04T14:03:13Z',
@@ -272,7 +230,7 @@ test('a terminal idempotent replay stores its result and exact charges', functio
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), submissionInput());
+    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
@@ -293,13 +251,14 @@ test('a terminal idempotent replay stores its result and exact charges', functio
 
 test('provider work remains undispatched until the outer transaction commits', function () {
     Http::fake([
-        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
 
+    $input = confirmPixelforgeQuote($user, submissionInput());
     DB::beginTransaction();
-    actingAs($user)->post(route('generations.store'), submissionInput())->assertRedirect();
+    actingAs($user)->post(route('generations.store'), $input)->assertRedirect();
     Queue::assertNothingPushed();
     DB::commit();
 
@@ -312,17 +271,86 @@ test('a pricing failure does not create or dispatch an unquoted generation', fun
     ]);
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
+    $input = submissionInput();
 
+    actingAs($user)->postJson(route('generations.quote'), $input)->assertServiceUnavailable();
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), submissionInput())
-        ->assertSessionHasErrors([
-            'submission' => 'Pricing is temporarily unavailable. Your request was not submitted. Try pricing again.',
-        ]);
+        ->post(route('generations.store'), $input)
+        ->assertSessionHasErrors('quote_token');
 
     expect(Generation::query()->count())->toBe(0)
         ->and(BackgroundJob::query()->count())->toBe(0);
     Queue::assertNothingPushed();
+});
+
+test('submission requires the server issued quote confirmation', function () {
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
+    ]);
+    Queue::fake([SubmitGeneration::class]);
+    $user = User::factory()->create();
+
+    actingAs($user)->post(route('generations.store'), submissionInput())
+        ->assertSessionHasErrors('quote_token');
+
+    expect(Generation::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+test('submission rejects expired mismatched and foreign quote confirmations', function (string $case) {
+    $this->freezeTime();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
+    ]);
+    Queue::fake([SubmitGeneration::class]);
+    $user = User::factory()->create();
+    $input = submissionInput();
+    $quote = actingAs($user)->postJson(route('generations.quote'), $input)->assertOk();
+
+    if ($case === 'expired') {
+        $this->travel(601)->seconds();
+    }
+
+    if ($case === 'mismatched') {
+        $input['prompt'] = 'A different prompt';
+    }
+
+    $input['quote_token'] = $case === 'foreign'
+        ? actingAs(User::factory()->create())->postJson(route('generations.quote'), submissionInput())->json('quote_token')
+        : $quote->json('quote_token');
+
+    actingAs($user)->post(route('generations.store'), $input)
+        ->assertSessionHasErrors('quote_token');
+
+    expect(Generation::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+})->with(['expired', 'mismatched', 'foreign']);
+
+test('submission snapshots the confirmed quote even when current pricing changes', function () {
+    $changedPricing = pixelforgePricingPayload();
+    $changedPricing['rates']['output_tokens'] = '400.00';
+    Http::fakeSequence('https://pixelforge.promptedit.dev/v1/pricing')
+        ->push(pixelforgePricingPayload())
+        ->push($changedPricing);
+    Queue::fake([SubmitGeneration::class]);
+    ApplicationSetting::current()->update(['markup_percentage' => '25']);
+    $user = User::factory()->create();
+    $input = submissionInput();
+    $input['quote_token'] = actingAs($user)->postJson(route('generations.quote'), $input)
+        ->assertOk()
+        ->json('quote_token');
+    ApplicationSetting::current()->update(['markup_percentage' => '90']);
+    Cache::forget('pixelforge:public-pricing');
+
+    actingAs($user)->post(route('generations.store'), $input)->assertRedirect();
+
+    $generation = Generation::query()->sole();
+    expect($generation->quote_rates)->toBe(pixelforgePricingPayload()['rates'])
+        ->and($generation->markup_percentage)->toBe('25.000000000')
+        ->and($generation->nominal_provider_cost)->toBe('0.330050000')
+        ->and($generation->nominal_user_charge)->toBe('0.412562500');
+    Http::assertSentCount(1);
 });
 
 test('guests cannot submit generations', function () {

@@ -52,8 +52,13 @@ class GenerationPricingCalculator
         $providerCost = $this->cost($usage->inputTextTokens, $rates->inputTextTokens)
             ->plus($this->cost($usage->inputImageTokens, $rates->inputImageTokens))
             ->plus($this->cost($usage->outputTokens, $rates->outputTokens))
-            ->plus($this->cost($usage->reasoningTokens, $rates->reasoningTokens))
-            ->toScale(9, RoundingMode::Unnecessary);
+            ->plus($this->cost($usage->reasoningTokens, $rates->reasoningTokens));
+        $normalizedCost = rtrim((string) $providerCost, '0');
+        $decimalPoint = strpos($normalizedCost, '.');
+        $scale = $decimalPoint === false ? 0 : strlen($normalizedCost) - $decimalPoint - 1;
+        $providerCost = $scale <= 9
+            ? $providerCost->toScale(9, RoundingMode::Unnecessary)
+            : BigDecimal::of($normalizedCost);
         $markupFactor = $markup
             ->dividedBy(BigDecimal::of(100), 11, RoundingMode::Unnecessary)
             ->plus(1);
@@ -63,7 +68,7 @@ class GenerationPricingCalculator
 
         return new CalculatedCharge(
             $usage,
-            Money::of((string) $providerCost, 'USD', new CustomContext(9)),
+            Money::of((string) $providerCost, 'USD', new CustomContext(max(9, $providerCost->getScale()))),
             Money::of((string) $userCharge, 'USD', new CustomContext(9)),
         );
     }

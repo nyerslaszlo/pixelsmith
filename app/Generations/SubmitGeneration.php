@@ -8,11 +8,9 @@ use App\Jobs\SubmitGeneration as SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\PricingRepository;
 use App\Pricing\GenerationInput;
-use App\Pricing\GenerationPricingCalculator;
 use App\Pricing\GenerationQuote;
-use App\Pricing\PricingUnavailable;
+use App\Pricing\QuoteConfirmationRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -21,11 +19,10 @@ use Illuminate\Validation\ValidationException;
 class SubmitGeneration
 {
     public function __construct(
-        private PricingRepository $pricing,
-        private GenerationPricingCalculator $calculator,
+        private QuoteConfirmationRepository $quotes,
     ) {}
 
-    public function handle(User $user, GenerationInput $input, string $submissionUuid, ?Generation $retryOf = null): Generation
+    public function handle(User $user, GenerationInput $input, string $submissionUuid, string $quoteToken, ?Generation $retryOf = null): Generation
     {
         $existing = $this->existing($user, $submissionUuid);
 
@@ -35,17 +32,7 @@ class SubmitGeneration
 
         $this->ensureWithinSubmissionRate($user);
 
-        try {
-            $quote = $this->calculator->quote(
-                $input,
-                $this->pricing->current(),
-                ApplicationSetting::current()->markup_percentage,
-            );
-        } catch (PricingUnavailable) {
-            throw ValidationException::withMessages([
-                'submission' => __('Pricing is temporarily unavailable. Your request was not submitted. Try pricing again.'),
-            ]);
-        }
+        $quote = $this->quotes->confirm($user, $input, $quoteToken);
 
         return DB::transaction(function () use ($user, $input, $submissionUuid, $quote, $retryOf): Generation {
             ApplicationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
@@ -111,8 +98,8 @@ class SubmitGeneration
         $startOfDay = now()->utc()->startOfDay();
         $endOfDay = $startOfDay->copy()->addDay();
         $acceptedToday = fn () => Generation::query()
-            ->where('created_at', '>=', $startOfDay)
-            ->where('created_at', '<', $endOfDay);
+            ->where('accepted_at', '>=', $startOfDay)
+            ->where('accepted_at', '<', $endOfDay);
         $userDailyMaximum = (int) config('pixelforge.limits.accepted_per_user_per_day');
 
         if ($acceptedToday()->whereBelongsTo($user)->count() >= $userDailyMaximum) {

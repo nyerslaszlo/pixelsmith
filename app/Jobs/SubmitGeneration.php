@@ -7,6 +7,7 @@ use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
 use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
+use App\Jobs\Concerns\InteractsWithPixelforgeJobs;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Pixelforge\PixelforgeClient;
@@ -24,7 +25,7 @@ use Throwable;
 
 class SubmitGeneration implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithPixelforgeJobs, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 0;
 
@@ -125,28 +126,6 @@ class SubmitGeneration implements ShouldQueue
         });
     }
 
-    private function recordProviderAttempt(BackgroundJob $backgroundJob): void
-    {
-        $backgroundJob->update([
-            'attempts' => $backgroundJob->attempts + 1,
-            'last_attempt_at' => now(),
-        ]);
-    }
-
-    private function waitForOutboundCapacity(BackgroundJob $backgroundJob, int $delay): void
-    {
-        $backgroundJob->update([
-            'status' => BackgroundJobStatus::Pending,
-            'progress' => 'Waiting for shared provider request capacity.',
-            'failure_code' => 'application_outbound_limit',
-            'failure_message' => 'The shared authenticated Pixelforge request limit was reached before the provider call.',
-            'available_at' => now()->addSeconds($delay),
-        ]);
-        DB::afterCommit(fn () => GenerationUpdated::dispatch($backgroundJob->generation));
-
-        $this->release($delay);
-    }
-
     private function retry(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
     {
         $maximumAttempts = (int) config('pixelforge.retries.maximum_attempts');
@@ -177,7 +156,7 @@ class SubmitGeneration implements ShouldQueue
             ]);
 
             if ($failure->ambiguous && ! $generation->status->isTerminal()) {
-                $generation->update(['stalled' => true]);
+                $generation->update(['stalled' => $this->isStalled($generation)]);
             }
 
             DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
@@ -222,6 +201,15 @@ class SubmitGeneration implements ShouldQueue
         });
     }
 
+    private function isStalled(Generation $generation): bool
+    {
+        $attemptedAt = $generation->accepted_at ?? $generation->submitted_at ?? $generation->created_at;
+
+        return $attemptedAt->lessThanOrEqualTo(
+            now()->subSeconds((int) config('pixelforge.reconciliation.stalled_after_seconds')),
+        );
+    }
+
     private function hasCapacity(Generation $generation): bool
     {
         $maximum = (int) config('pixelforge.limits.active_per_application');
@@ -251,7 +239,7 @@ class SubmitGeneration implements ShouldQueue
 
             if (! $backgroundJob->generation->status->isTerminal()) {
                 $generation = $backgroundJob->generation;
-                $generation->update(['stalled' => true]);
+                $generation->update(['stalled' => $this->isStalled($generation)]);
                 $delay = (int) config('pixelforge.reconciliation.interval_seconds');
                 $recovery = $generation->backgroundJobs()->create([
                     'user_id' => $generation->user_id,

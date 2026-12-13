@@ -14,6 +14,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
 
+require_once __DIR__.'/../../Fixtures/pixelforge.php';
+
 test('an owned confirmed provider failure opens Generate prefilled without provider work', function () {
     Http::preventStrayRequests();
     Queue::fake([SubmitGeneration::class]);
@@ -135,33 +137,16 @@ test('only the owner can open retry including when an administrator views anothe
     Http::assertNothingSent();
 });
 
-/** @return array<string, mixed> */
+/** @return array{object: string, currency: string, unit: string, rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, tokens: array{characters_per_text_token: int, text_token_variance: float, per_reference_image: int, output: array{low: array{'1024x1024': int, '1536x1024': int, '1024x1536': int}, medium: array{'1024x1024': int, '1536x1024': int, '1024x1536': int}, high: array{'1024x1024': int, '1536x1024': int, '1024x1536': int}}, reasoning: array{low: array{min: int, max: int}, medium: array{min: int, max: int}, high: array{min: int, max: int}}}} */
 function retryPricingPayload(): array
 {
     return [
-        'object' => 'pricing',
-        'currency' => 'usd',
-        'unit' => 'per_1m_tokens',
+        ...pixelforgePricingPayload(),
         'rates' => [
             'input_text_tokens' => '6.00',
             'input_image_tokens' => '11.00',
             'output_tokens' => '41.00',
             'reasoning_tokens' => '13.50',
-        ],
-        'tokens' => [
-            'characters_per_text_token' => 4,
-            'text_token_variance' => 0.15,
-            'per_reference_image' => 765,
-            'output' => [
-                'low' => ['1024x1024' => 280, '1536x1024' => 420, '1024x1536' => 420],
-                'medium' => ['1024x1024' => 1100, '1536x1024' => 1650, '1024x1536' => 1650],
-                'high' => ['1024x1024' => 4300, '1536x1024' => 6450, '1024x1536' => 6450],
-            ],
-            'reasoning' => [
-                'low' => ['min' => 0, 'max' => 500],
-                'medium' => ['min' => 200, 'max' => 2000],
-                'high' => ['min' => 1000, 'max' => 8000],
-            ],
         ],
     ];
 }
@@ -191,27 +176,25 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
         'failure_code' => 'internal_error',
         'failure_message' => 'Original sanitized failure',
     ]);
-    $event = WebhookEvent::create([
+    $event = WebhookEvent::factory()->for($original)->create([
         'provider_event_id' => 'evt_original_failure',
         'type' => 'generation.failed',
-        'generation_id' => $original->id,
         'payload' => ['data' => ['object' => ['status' => 'failed']]],
-        'signature_timestamp' => now(),
-        'delivery_attempt' => 1,
-        'processing_state' => 'processed',
-        'received_at' => now(),
-        'processed_at' => now(),
     ]);
     $originalBefore = $original->fresh()->toArray();
     $eventBefore = $event->fresh()->toArray();
-
-    actingAs($user)->post(route('generations.retry.store', $original), [
+    $confirmation = confirmPixelforgeQuote($user, [
         'prompt' => $original->prompt,
         'size' => $original->size->value,
         'quality' => $original->quality->value,
         'reference_images' => $original->reference_images,
         'submission_uuid' => '00000000-0000-4000-8000-000000000002',
-    ])->assertRedirect();
+    ]);
+    $freshConfirmation = confirmPixelforgeQuote($user, $confirmation);
+
+    expect($freshConfirmation['quote_token'])->not->toBe($confirmation['quote_token']);
+
+    actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)->assertRedirect();
 
     $retry = Generation::query()->where('id', '!=', $original->id)->sole();
     expect($retry->user_id)->toBe($user->id)
@@ -230,13 +213,8 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
     Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->backgroundJobId === $retry->backgroundJobs->sole()->id);
     Http::assertSentCount(1);
 
-    actingAs($user)->post(route('generations.retry.store', $original), [
-        'prompt' => $original->prompt,
-        'size' => $original->size->value,
-        'quality' => $original->quality->value,
-        'reference_images' => $original->reference_images,
-        'submission_uuid' => $retry->submission_uuid,
-    ])->assertRedirect(route('generations.show', $retry));
+    actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)
+        ->assertRedirect(route('generations.show', $retry));
 
     expect(Generation::query()->count())->toBe(2)
         ->and(BackgroundJob::query()->count())->toBe(2);
@@ -268,6 +246,7 @@ test('retry confirmation rejects reuse of the failed generation idempotency iden
             'quality' => $original->quality->value,
             'reference_images' => $original->reference_images,
             'submission_uuid' => $original->submission_uuid,
+            'quote_token' => '00000000-0000-4000-8000-000000000010',
         ])
         ->assertRedirect(route('generations.retry.create', $original))
         ->assertSessionHasErrors('submission_uuid');
@@ -296,6 +275,7 @@ test('retry confirmation enforces eligibility and ownership without creating pro
         'quality' => $generation->quality->value,
         'reference_images' => $generation->reference_images,
         'submission_uuid' => '00000000-0000-4000-8000-000000000003',
+        'quote_token' => '00000000-0000-4000-8000-000000000010',
     ];
 
     actingAs($owner)->post(route('generations.retry.store', $ineligible), $payload($ineligible))

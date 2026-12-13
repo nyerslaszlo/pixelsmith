@@ -12,7 +12,7 @@ readonly class TokenRates
     ) {}
 
     /**
-     * @param  array<string, mixed>  $rates
+     * @param  array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}  $rates
      */
     public static function fromArray(array $rates): self
     {

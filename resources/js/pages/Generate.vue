@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
 import Heading from '@/components/Heading.vue';
+import { displayDecimal } from '@/lib/format';
 import { create, store } from '@/routes/generations';
 import { store as retryStore } from '@/routes/generations/retry';
 import type { GenerationQuote } from '@/types';
@@ -99,12 +100,6 @@ const estimateRows = computed(() => {
     ];
 });
 
-function displayDecimal(amount: string): string {
-    return amount.includes('.')
-        ? amount.replace(/0+$/, '').replace(/\.$/, '')
-        : amount;
-}
-
 function displayCharge(amount: string): string {
     return `$${displayDecimal(amount)}`;
 }
@@ -123,6 +118,7 @@ function submitGeneration(): void {
             quality: quoteRequest.quality,
             reference_images: quoteRequest.reference_images,
             submission_uuid: submissionUuid.value,
+            quote_token: quote.value.quote_token,
         },
         {
             preserveScroll: true,
@@ -439,17 +435,6 @@ onUnmounted(() => {
                                 }"
                             >
                                 {{ displayCharge(row.estimate.user_charge) }}
-                            </dd>
-                            <dd
-                                class="col-span-2 text-right text-xs text-muted"
-                            >
-                                {{
-                                    $t('Provider cost: :cost USD', {
-                                        cost: displayDecimal(
-                                            row.estimate.provider_cost,
-                                        ),
-                                    })
-                                }}
                             </dd>
                         </div>
                     </dl>

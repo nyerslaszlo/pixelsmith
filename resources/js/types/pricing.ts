@@ -12,6 +12,7 @@ export type QuoteEstimate = {
 };
 
 export type GenerationQuote = {
+    quote_token: string;
     currency: 'usd';
     markup_percentage: string;
     rates: {

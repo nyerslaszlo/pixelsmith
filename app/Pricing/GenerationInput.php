@@ -29,4 +29,17 @@ readonly class GenerationInput
             $input['reference_images'] ?? [],
         );
     }
+
+    /**
+     * @return array{prompt: string, size: string, quality: string, reference_images: list<string>}
+     */
+    public function toArray(): array
+    {
+        return [
+            'prompt' => $this->prompt,
+            'size' => $this->size->value,
+            'quality' => $this->quality->value,
+            'reference_images' => $this->referenceImages,
+        ];
+    }
 }

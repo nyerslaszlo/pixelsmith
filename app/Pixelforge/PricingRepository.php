@@ -13,11 +13,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * @phpstan-import-type PricingPayload from PricingSchedule
+ */
 class PricingRepository
 {
     public function current(): PricingSchedule
     {
-        /** @var array<string, mixed> $pricing */
+        /** @var PricingPayload $pricing */
         $pricing = Cache::remember(
             'pixelforge:public-pricing',
             (int) config('pixelforge.pricing_cache_seconds'),
@@ -28,7 +31,7 @@ class PricingRepository
     }
 
     /**
-     * @return array<string, mixed>
+     * @return PricingPayload
      */
     private function fetch(): array
     {
@@ -41,6 +44,7 @@ class PricingRepository
                 ->throw()
                 ->json();
 
+            /** @var PricingPayload $pricing */
             $pricing = Validator::make((array) $payload, $this->rules())->validate();
 
             return $pricing;

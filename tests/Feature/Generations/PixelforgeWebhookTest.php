@@ -3,11 +3,13 @@
 use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
+use App\Enums\WebhookProcessingState;
 use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
 use App\Jobs\ReconcileGeneration;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
+use App\Models\User;
 use App\Models\WebhookEvent;
 use App\Pixelforge\PixelforgeClient;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -18,9 +20,11 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
+use function Pest\Laravel\actingAs;
+
 /**
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
+ * @param  array{id?: string, status?: string, rates?: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, usage?: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens: int}|null, error?: array{code: string, message?: string}|null, image_url?: string|null, image_url_expires_at?: string|null, started_at?: string|null, completed_at?: string|null}  $overrides
+ * @return array{id: string, object: string, type: string, created_at: string, data: array{object: array{id: string, object: string, status: string, prompt: string, size: string, quality: string, reference_images: list<string>, metadata: array{pixelsmith_generation_uuid: string}, image_url: string|null, image_url_expires_at: string|null, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens: int}|null, rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, error: array{code: string, message: string}|null, created_at: string, started_at: string|null, completed_at: string|null}}}
  */
 function pixelforgeGenerationEvent(
     Generation $generation,
@@ -70,7 +74,7 @@ function pixelforgeGenerationEvent(
 }
 
 /**
- * @param  array<string, mixed>  $event
+ * @param  array{id: string, type: string, object?: string, created_at?: string, data?: array{object?: array{id: string, status: string, rates?: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}}}}  $event
  */
 function postSignedPixelforgeWebhook(
     TestCase $test,
@@ -172,7 +176,7 @@ test('a valid ping stores its receipt metadata without modifying a generation', 
         ->and($receipt->payload)->toBe($event)
         ->and($receipt->signature_timestamp?->timestamp)->toBe(now()->timestamp)
         ->and($receipt->delivery_attempt)->toBe(1)
-        ->and($receipt->processing_state)->toBe('processed')
+        ->and($receipt->processing_state)->toBe(WebhookProcessingState::Processed)
         ->and($receipt->processing_error)->toBeNull()
         ->and($receipt->received_at?->equalTo(now()->startOfSecond()))->toBeTrue()
         ->and($receipt->processed_at?->equalTo(now()->startOfSecond()))->toBeTrue()
@@ -194,6 +198,39 @@ test('a duplicate provider event ID succeeds without storing or applying the eve
         ->and($generation->refresh()->actual_provider_cost)->toBe('0.305510000')
         ->and($generation->actual_user_charge)->toBe('0.381887500');
     Event::assertDispatchedTimes(GenerationUpdated::class, 1);
+});
+
+test('a failed signed event retains sanitized admin history and can be retried', function () {
+    config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
+    $generation = Generation::factory()->create(['status' => GenerationStatus::Processing]);
+    $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
+    $malformed = $event;
+    unset($malformed['data']['object']['rates']);
+
+    postSignedPixelforgeWebhook($this, $malformed)->assertUnprocessable();
+
+    $receipt = WebhookEvent::query()->sole();
+    expect($receipt->generation_id)->toBe($generation->id)
+        ->and($receipt->processing_state)->toBe(WebhookProcessingState::Failed)
+        ->and($receipt->processing_error)->toBe('The signed event could not be processed; provider retry is required.')
+        ->and($receipt->processed_at)->toBeNull()
+        ->and($generation->refresh()->status)->toBe(GenerationStatus::Processing);
+
+    actingAs(User::factory()->admin()->create())
+        ->get(route('generations.show', $generation))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('generation.diagnostics.webhook_events.0.processing_state', 'failed')
+            ->where('generation.diagnostics.webhook_events.0.processing_error', 'The signed event could not be processed; provider retry is required.')
+        );
+
+    postSignedPixelforgeWebhook($this, $event)->assertOk();
+
+    expect(WebhookEvent::query()->count())->toBe(1)
+        ->and($receipt->refresh()->processing_state)->toBe(WebhookProcessingState::Processed)
+        ->and($receipt->processing_error)->toBeNull()
+        ->and($receipt->processed_at)->not->toBeNull()
+        ->and($generation->refresh()->status)->toBe(GenerationStatus::Succeeded);
 });
 
 test('a correctly signed malformed JSON body returns 400 without a receipt', function () {
@@ -264,7 +301,35 @@ test('an early success correlates by metadata and stores the exact image usage a
 
     $receipt = WebhookEvent::query()->sole();
     expect($receipt->generation_id)->toBe($generation->id)
-        ->and($receipt->processing_state)->toBe('processed');
+        ->and($receipt->processing_state)->toBe(WebhookProcessingState::Processed);
+});
+
+test('a succeeded event stores an exact provider cost below nine decimal places', function () {
+    config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
+    $generation = Generation::factory()->create([
+        'status' => GenerationStatus::Processing,
+        'markup_percentage' => '0',
+    ]);
+    $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value, overrides: [
+        'rates' => [
+            'input_text_tokens' => '0.000000001',
+            'input_image_tokens' => '0',
+            'output_tokens' => '0',
+            'reasoning_tokens' => '0',
+        ],
+        'usage' => [
+            'input_text_tokens' => 1,
+            'input_image_tokens' => 0,
+            'output_tokens' => 0,
+            'reasoning_tokens' => 0,
+            'total_tokens' => 1,
+        ],
+    ]);
+
+    postSignedPixelforgeWebhook($this, $event)->assertOk();
+
+    expect($generation->refresh()->actual_provider_cost)->toBe('0.000000000000001')
+        ->and($generation->actual_user_charge)->toBe('0.000000000');
 });
 
 test('a valid unknown generation is acknowledged and retained without fabricating a generation', function () {
@@ -279,7 +344,7 @@ test('a valid unknown generation is acknowledged and retained without fabricatin
     expect(Generation::query()->count())->toBe(0);
     $receipt = WebhookEvent::query()->sole();
     expect($receipt->generation_id)->toBeNull()
-        ->and($receipt->processing_state)->toBe('unknown_generation')
+        ->and($receipt->processing_state)->toBe(WebhookProcessingState::UnknownGeneration)
         ->and($receipt->processing_error)->not->toBeNull();
 });
 
@@ -306,7 +371,7 @@ test('a conflicting terminal event is preserved without last delivery winning an
 
     $receipt = WebhookEvent::query()->where('provider_event_id', $conflict['id'])->sole();
     expect($receipt->generation_id)->toBe($generation->id)
-        ->and($receipt->processing_state)->toBe('terminal_conflict')
+        ->and($receipt->processing_state)->toBe(WebhookProcessingState::TerminalConflict)
         ->and($receipt->processing_error)->not->toBeNull()
         ->and($receipt->payload['data']['object']['status'])->toBe('failed');
 
@@ -368,7 +433,7 @@ test('a late processing event cannot overwrite a terminal result', function () {
         ->and($generation->image_url)->toBe('https://pixelforge.example/signed-result.png')
         ->and(WebhookEvent::query()->count())->toBe(2)
         ->and(WebhookEvent::query()->where('provider_event_id', $lateProcessing['id'])->sole()->processing_state)
-        ->toBe('processed');
+        ->toBe(WebhookProcessingState::Processed);
 });
 
 test('a provider failure records zero charges and only its safe provider error code', function () {

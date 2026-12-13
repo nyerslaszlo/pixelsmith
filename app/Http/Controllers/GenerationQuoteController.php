@@ -8,6 +8,7 @@ use App\Pixelforge\PricingRepository;
 use App\Pricing\GenerationInput;
 use App\Pricing\GenerationPricingCalculator;
 use App\Pricing\PricingUnavailable;
+use App\Pricing\QuoteConfirmationRepository;
 use Illuminate\Http\JsonResponse;
 
 class GenerationQuoteController extends Controller
@@ -16,6 +17,7 @@ class GenerationQuoteController extends Controller
         GenerationInputRequest $request,
         PricingRepository $pricing,
         GenerationPricingCalculator $calculator,
+        QuoteConfirmationRepository $confirmations,
     ): JsonResponse {
         try {
             $schedule = $pricing->current();
@@ -27,12 +29,17 @@ class GenerationQuoteController extends Controller
 
         /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>} $input */
         $input = $request->validated();
+        $input = GenerationInput::fromArray($input);
         $quote = $calculator->quote(
-            GenerationInput::fromArray($input),
+            $input,
             $schedule,
             ApplicationSetting::current()->markup_percentage,
         );
+        $confirmation = $confirmations->issue($request->user(), $input, $quote);
 
-        return response()->json($quote->toArray());
+        return response()->json([
+            ...$quote->toArray(),
+            'quote_token' => $confirmation->token,
+        ]);
     }
 }
