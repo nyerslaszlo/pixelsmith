@@ -13,6 +13,11 @@ class GenerationPolicy
         return $user->role === UserRole::Admin || $generation->user_id === $user->id;
     }
 
+    public function retry(User $user, Generation $generation): bool
+    {
+        return $generation->user_id === $user->id;
+    }
+
     public function viewDiagnostics(User $user, Generation $generation): bool
     {
         return $user->role === UserRole::Admin;

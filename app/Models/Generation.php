@@ -88,6 +88,25 @@ class Generation extends Model
         return 'uuid';
     }
 
+    public function isRetryEligible(): bool
+    {
+        if ($this->status !== GenerationStatus::Failed || $this->stalled) {
+            return false;
+        }
+
+        $code = $this->provider_error_code ?? $this->latestBackgroundJob?->failure_code;
+
+        return $code === null || in_array($code, [
+            'generation_failed',
+            'internal_error',
+            'rate_limit_exceeded',
+            'concurrency_limit_exceeded',
+            'daily_limit_exceeded',
+            'overloaded',
+            'unexpected_provider_response',
+        ], true);
+    }
+
     /**
      * @param  Builder<Generation>  $query
      * @return Builder<Generation>

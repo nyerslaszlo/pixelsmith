@@ -3,6 +3,7 @@ import { Head, setLayoutProps } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { index, show } from '@/routes/generations';
+import { create as retry } from '@/routes/generations/retry';
 import type { Generation, GenerationStatus, WebhookReceipt } from '@/types';
 
 const props = defineProps<{
@@ -194,13 +195,21 @@ function statusColor(
                     :label="$t('Taking longer than expected')"
                 />
             </div>
-            <UButton
-                :to="index()"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-arrow-left"
-                :label="$t('Back to History')"
-            />
+            <div class="flex flex-wrap items-center gap-2">
+                <UButton
+                    v-if="generation.can_retry"
+                    :to="retry(generation.uuid)"
+                    icon="i-lucide-refresh-cw"
+                    :label="$t('Retry with a fresh quote')"
+                />
+                <UButton
+                    :to="index()"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-arrow-left"
+                    :label="$t('Back to History')"
+                />
+            </div>
         </div>
 
         <UAlert
