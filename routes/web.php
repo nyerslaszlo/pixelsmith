@@ -10,6 +10,9 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
     Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
+    Route::post('generations', [GenerationController::class, 'store'])->name('generations.store');
+    Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
+    Route::get('generations/{generation}', [GenerationController::class, 'show'])->name('generations.show');
     Route::post('generations/quote', GenerationQuoteController::class)
         ->name('generations.quote')
         ->middleware('throttle:generation-quotes');

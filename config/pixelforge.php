@@ -2,6 +2,7 @@
 
 return [
     'base_url' => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev/v1'),
+    'api_key' => env('PIXELFORGE_API_KEY'),
     'pricing_cache_seconds' => env('PIXELFORGE_PRICING_CACHE_SECONDS', 60),
     'http' => [
         'connect_timeout' => 3,
@@ -9,5 +10,12 @@ return [
     ],
     'limits' => [
         'quotes_per_user_per_minute' => 60,
+        'submissions_per_user_per_minute' => 10,
+        'submissions_per_application_per_minute' => 30,
+        'active_per_user' => 2,
+        'active_per_application' => 3,
+        'accepted_per_user_per_day' => 50,
+        'accepted_per_application_per_day' => 400,
+        'capacity_delay_seconds' => 5,
     ],
 ];

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, useHttp } from '@inertiajs/vue3';
+import { Head, router, useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
 import Heading from '@/components/Heading.vue';
-import { create } from '@/routes/generations';
+import { create, store } from '@/routes/generations';
 import type { GenerationQuote } from '@/types';
 
 type QuoteForm = {
@@ -39,6 +39,9 @@ const quoteRequest = useHttp<QuoteForm, GenerationQuote>({
 });
 const quote = ref<GenerationQuote | null>(null);
 const pricingUnavailable = ref(false);
+const submitting = ref(false);
+const submissionUuid = ref(crypto.randomUUID());
+const submissionErrors = ref<Record<string, string>>({});
 let latestRequest = 0;
 
 const qualityItems = computed(() =>
@@ -55,7 +58,11 @@ const referenceImagesError = computed(() => {
         name.startsWith('reference_images.'),
     );
 
-    return errors.reference_images ?? nestedError?.[1];
+    return (
+        submissionErrors.value.reference_images ??
+        errors.reference_images ??
+        nestedError?.[1]
+    );
 });
 const estimateRows = computed(() => {
     if (!quote.value) {
@@ -92,6 +99,36 @@ function displayDecimal(amount: string): string {
 
 function displayCharge(amount: string): string {
     return `$${displayDecimal(amount)}`;
+}
+
+function submitGeneration(): void {
+    if (!quote.value || submitting.value) {
+        return;
+    }
+
+    submissionErrors.value = {};
+    router.post(
+        store.url(),
+        {
+            prompt: quoteRequest.prompt,
+            size: quoteRequest.size,
+            quality: quoteRequest.quality,
+            reference_images: quoteRequest.reference_images,
+            submission_uuid: submissionUuid.value,
+        },
+        {
+            preserveScroll: true,
+            onStart: () => {
+                submitting.value = true;
+            },
+            onError: (errors) => {
+                submissionErrors.value = errors;
+            },
+            onFinish: () => {
+                submitting.value = false;
+            },
+        },
+    );
 }
 
 async function requestQuote(): Promise<void> {
@@ -146,6 +183,8 @@ watch(
         latestRequest++;
         quote.value = null;
         pricingUnavailable.value = false;
+        submissionErrors.value = {};
+        submissionUuid.value = crypto.randomUUID();
         quoteRequest.cancel();
         scheduleQuote();
     },
@@ -192,7 +231,10 @@ onUnmounted(() => {
                                 'Include the subject, setting, style and lighting that matter to you.',
                             )
                         "
-                        :error="quoteRequest.errors.prompt"
+                        :error="
+                            submissionErrors.prompt ??
+                            quoteRequest.errors.prompt
+                        "
                         required
                     >
                         <UTextarea
@@ -221,7 +263,10 @@ onUnmounted(() => {
                         <UFormField
                             name="size"
                             :label="$t('Size')"
-                            :error="quoteRequest.errors.size"
+                            :error="
+                                submissionErrors.size ??
+                                quoteRequest.errors.size
+                            "
                             required
                         >
                             <USelect
@@ -234,7 +279,10 @@ onUnmounted(() => {
                         <UFormField
                             name="quality"
                             :label="$t('Quality')"
-                            :error="quoteRequest.errors.quality"
+                            :error="
+                                submissionErrors.quality ??
+                                quoteRequest.errors.quality
+                            "
                             required
                         >
                             <USelect
@@ -396,6 +444,15 @@ onUnmounted(() => {
                         </p>
                     </div>
 
+                    <UAlert
+                        v-if="submissionErrors.submission"
+                        color="error"
+                        variant="soft"
+                        icon="i-lucide-circle-alert"
+                        :title="$t('Generation not submitted')"
+                        :description="submissionErrors.submission"
+                    />
+
                     <UButton
                         v-if="pricingUnavailable"
                         icon="i-lucide-refresh-cw"
@@ -408,11 +465,12 @@ onUnmounted(() => {
                     />
 
                     <UButton
-                        v-if="!quote"
-                        disabled
+                        :disabled="!quote || submitting"
+                        :loading="submitting"
                         icon="i-lucide-sparkles"
                         :label="$t('Generate image')"
                         block
+                        @click="submitGeneration"
                     />
                 </div>
             </UCard>

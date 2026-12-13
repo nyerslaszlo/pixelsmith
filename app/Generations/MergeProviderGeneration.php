@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Generations;
+
+use App\Enums\GenerationStatus;
+use App\Models\Generation;
+use App\Pricing\GenerationPricingCalculator;
+use App\Pricing\TokenRates;
+use App\Pricing\TokenUsage;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
+
+class MergeProviderGeneration
+{
+    public function __construct(private GenerationPricingCalculator $calculator) {}
+
+    /**
+     * Apply a provider snapshot to an already locked Generation in the caller's transaction.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function apply(Generation $generation, array $payload): Generation
+    {
+        $payload = Validator::make($payload, $this->rules())->validate();
+        $incoming = GenerationStatus::from($payload['status']);
+
+        if ($generation->status->isTerminal() || $incoming->rank() < $generation->status->rank()) {
+            return $generation;
+        }
+
+        $rates = TokenRates::fromArray($payload['rates']);
+        $generation->fill([
+            'provider_id' => $payload['id'],
+            'status' => $incoming,
+            'locked_rates' => $rates->toArray(),
+            'accepted_at' => $generation->accepted_at ?? now(),
+            'provider_created_at' => $this->timestamp($payload['created_at']),
+            'provider_started_at' => $this->timestamp($payload['started_at']),
+            'provider_completed_at' => $this->timestamp($payload['completed_at']),
+            'image_url' => $payload['image_url'],
+            'image_url_expires_at' => $this->timestamp($payload['image_url_expires_at']),
+            'provider_error_code' => $payload['error']['code'] ?? null,
+        ]);
+
+        if ($incoming === GenerationStatus::Succeeded) {
+            $usage = TokenUsage::fromArray($payload['usage']);
+            $actual = $this->calculator->actual($usage, $rates, $generation->markup_percentage);
+            $generation->fill([
+                'usage' => $payload['usage'],
+                'actual_provider_cost' => (string) $actual->providerCost->getAmount(),
+                'actual_user_charge' => (string) $actual->userCharge->getAmount(),
+                'completed_at' => now(),
+            ]);
+        } elseif ($incoming === GenerationStatus::Failed) {
+            $generation->fill([
+                'usage' => null,
+                'actual_provider_cost' => '0.000000000',
+                'actual_user_charge' => '0.000000000',
+                'completed_at' => now(),
+            ]);
+        }
+
+        $generation->save();
+
+        return $generation;
+    }
+
+    /** @return array<string, array<int, string>> */
+    private function rules(): array
+    {
+        return [
+            'id' => ['required', 'string', 'starts_with:gen_'],
+            'object' => ['required', 'in:generation'],
+            'status' => ['required', 'in:queued,processing,succeeded,failed'],
+            'rates' => ['required', 'array'],
+            'rates.input_text_tokens' => ['required', 'string', 'decimal:0,9'],
+            'rates.input_image_tokens' => ['required', 'string', 'decimal:0,9'],
+            'rates.output_tokens' => ['required', 'string', 'decimal:0,9'],
+            'rates.reasoning_tokens' => ['required', 'string', 'decimal:0,9'],
+            'image_url' => ['nullable', 'url'],
+            'image_url_expires_at' => ['nullable', 'date'],
+            'usage' => ['nullable', 'array'],
+            'usage.input_text_tokens' => ['required_if:status,succeeded', 'integer', 'min:0'],
+            'usage.input_image_tokens' => ['required_if:status,succeeded', 'integer', 'min:0'],
+            'usage.output_tokens' => ['required_if:status,succeeded', 'integer', 'min:0'],
+            'usage.reasoning_tokens' => ['required_if:status,succeeded', 'integer', 'min:0'],
+            'usage.total_tokens' => ['required_if:status,succeeded', 'integer', 'min:0'],
+            'error' => ['nullable', 'array'],
+            'error.code' => ['nullable', 'string'],
+            'created_at' => ['required', 'date'],
+            'started_at' => ['nullable', 'date'],
+            'completed_at' => ['nullable', 'date'],
+        ];
+    }
+
+    private function timestamp(?string $timestamp): ?Carbon
+    {
+        return $timestamp === null ? null : Carbon::parse($timestamp);
+    }
+}
