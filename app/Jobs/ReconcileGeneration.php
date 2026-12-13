@@ -34,6 +34,7 @@ class ReconcileGeneration implements ShouldQueue
             'queue_uuid' => $this->job?->uuid(),
             'attempts' => $this->attempts(),
             'started_at' => $backgroundJob->started_at ?? now(),
+            'last_attempt_at' => now(),
         ]);
 
         $response = $client->retrieveGeneration((string) $backgroundJob->generation->provider_id);

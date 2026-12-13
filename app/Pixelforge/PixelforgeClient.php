@@ -3,9 +3,11 @@
 namespace App\Pixelforge;
 
 use App\Models\Generation;
+use Closure;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 
 class PixelforgeClient
 {
@@ -13,7 +15,7 @@ class PixelforgeClient
 
     public function createGeneration(Generation $generation): Response
     {
-        return $this->request()
+        return $this->send(fn (PendingRequest $request): Response => $request
             ->withHeaders(['Idempotency-Key' => $generation->submission_uuid])
             ->post('/generations', [
                 'prompt' => $generation->prompt,
@@ -23,12 +25,31 @@ class PixelforgeClient
                 'metadata' => [
                     self::METADATA_GENERATION_UUID => $generation->uuid,
                 ],
-            ]);
+            ]));
     }
 
     public function retrieveGeneration(string $providerId): Response
     {
-        return $this->request()->get('/generations/'.rawurlencode($providerId));
+        return $this->send(fn (PendingRequest $request): Response => $request
+            ->get('/generations/'.rawurlencode($providerId)));
+    }
+
+    /** @param Closure(PendingRequest): Response $operation */
+    private function send(Closure $operation): Response
+    {
+        $key = 'pixelforge:authenticated';
+        $response = RateLimiter::attempt(
+            $key,
+            (int) config('pixelforge.limits.authenticated_requests_per_minute'),
+            fn (): Response => $operation($this->request()),
+            60,
+        );
+
+        if (! $response instanceof Response) {
+            throw new PixelforgeOutboundRateLimited(RateLimiter::availableIn($key));
+        }
+
+        return $response;
     }
 
     private function request(): PendingRequest

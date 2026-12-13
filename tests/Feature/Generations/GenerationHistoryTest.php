@@ -133,7 +133,7 @@ test('only administrators receive ownership job and webhook diagnostics', functi
         ->get(route('generations.show', $generation))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->missing('diagnostics')
+            ->missing('generation.diagnostics')
             ->missing('generation.provider_error_code')
         );
 
@@ -141,16 +141,16 @@ test('only administrators receive ownership job and webhook diagnostics', functi
         ->get(route('generations.show', $generation))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('diagnostics.owner.email', $owner->email)
-            ->where('diagnostics.provider_error_code', 'internal_error')
-            ->where('diagnostics.background_jobs.0.failure_code', 'provider_request_failed')
-            ->where('diagnostics.background_jobs.0.failure_message', 'Sanitized submission failure')
-            ->where('diagnostics.webhook_events.0.provider_event_id', 'evt_admin_receipt')
-            ->where('diagnostics.webhook_events.0.processing_state', 'terminal_conflict')
-            ->where('diagnostics.webhook_events.0.processing_error', 'Sanitized webhook conflict')
-            ->missing('diagnostics.webhook_events.0.payload')
-            ->where('diagnostics.unmatched_webhook_events.0.provider_event_id', 'evt_unknown_admin_receipt')
-            ->where('diagnostics.unmatched_webhook_events.0.processing_error', 'Sanitized unknown generation')
+            ->where('generation.diagnostics.owner.email', $owner->email)
+            ->where('generation.diagnostics.provider_error_code', 'internal_error')
+            ->where('generation.diagnostics.jobs.0.failure_code', 'provider_request_failed')
+            ->where('generation.diagnostics.jobs.0.failure_message', 'Sanitized submission failure')
+            ->where('generation.diagnostics.webhook_events.0.provider_event_id', 'evt_admin_receipt')
+            ->where('generation.diagnostics.webhook_events.0.processing_state', 'terminal_conflict')
+            ->where('generation.diagnostics.webhook_events.0.processing_error', 'Sanitized webhook conflict')
+            ->missing('generation.diagnostics.webhook_events.0.payload')
+            ->where('generation.diagnostics.unmatched_webhook_events.0.provider_event_id', 'evt_unknown_admin_receipt')
+            ->where('generation.diagnostics.unmatched_webhook_events.0.processing_error', 'Sanitized unknown generation')
         );
 });
 

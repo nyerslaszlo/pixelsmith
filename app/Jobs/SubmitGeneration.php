@@ -3,21 +3,30 @@
 namespace App\Jobs;
 
 use App\Enums\BackgroundJobStatus;
+use App\Enums\GenerationStatus;
 use App\Generations\MergeProviderGeneration;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Pixelforge\PixelforgeClient;
+use App\Pixelforge\PixelforgeOutboundRateLimited;
+use App\Pixelforge\SubmissionFailure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SubmitGeneration implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 0;
+
+    public int $maxExceptions = 1;
 
     public function __construct(public int $backgroundJobId) {}
 
@@ -34,7 +43,6 @@ class SubmitGeneration implements ShouldQueue
             $backgroundJob->update([
                 'status' => BackgroundJobStatus::Pending,
                 'queue_uuid' => $this->job?->uuid(),
-                'attempts' => $this->attempts(),
                 'available_at' => now()->addSeconds($delay),
             ]);
             $this->release($delay);
@@ -42,21 +50,49 @@ class SubmitGeneration implements ShouldQueue
             return;
         }
 
-        $backgroundJob->update([
-            'status' => BackgroundJobStatus::Running,
-            'queue_uuid' => $this->job?->uuid(),
-            'attempts' => $this->attempts(),
-            'available_at' => null,
-            'started_at' => $backgroundJob->started_at ?? now(),
-        ]);
-        $backgroundJob->generation->update([
-            'submitted_at' => $backgroundJob->generation->submitted_at ?? now(),
-        ]);
+        DB::transaction(function () use ($backgroundJob): void {
+            $generation = Generation::query()
+                ->whereKey($backgroundJob->generation_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $backgroundJob->update([
+                'status' => BackgroundJobStatus::Running,
+                'queue_uuid' => $this->job?->uuid(),
+                'available_at' => null,
+                'started_at' => $backgroundJob->started_at ?? now(),
+            ]);
+            $generation->update([
+                'submitted_at' => $generation->submitted_at ?? now(),
+            ]);
+        });
 
-        $response = $client->createGeneration($backgroundJob->generation);
+        try {
+            $response = $client->createGeneration($backgroundJob->generation);
+        } catch (PixelforgeOutboundRateLimited $exception) {
+            $this->waitForOutboundCapacity($backgroundJob, $exception->retryAfter);
+
+            return;
+        } catch (ConnectionException) {
+            $this->recordProviderAttempt($backgroundJob);
+            $this->retry($backgroundJob, SubmissionFailure::network());
+
+            return;
+        }
+
+        $this->recordProviderAttempt($backgroundJob);
 
         if (! $response->accepted()) {
-            $response->throw();
+            $failure = SubmissionFailure::fromResponse($response);
+
+            if ($failure->isTransient()) {
+                $this->retry($backgroundJob, $failure);
+
+                return;
+            }
+
+            $this->failSubmission($backgroundJob, $failure);
+
+            return;
         }
 
         DB::transaction(function () use ($backgroundJob, $merge, $response): void {
@@ -68,7 +104,99 @@ class SubmitGeneration implements ShouldQueue
 
             $backgroundJob->refresh()->update([
                 'status' => BackgroundJobStatus::Completed,
+                'progress' => null,
                 'finished_at' => now(),
+            ]);
+        });
+    }
+
+    private function recordProviderAttempt(BackgroundJob $backgroundJob): void
+    {
+        $backgroundJob->update([
+            'attempts' => $backgroundJob->attempts + 1,
+            'last_attempt_at' => now(),
+        ]);
+    }
+
+    private function waitForOutboundCapacity(BackgroundJob $backgroundJob, int $delay): void
+    {
+        $backgroundJob->update([
+            'status' => BackgroundJobStatus::Pending,
+            'progress' => 'Waiting for shared provider request capacity.',
+            'failure_code' => 'application_outbound_limit',
+            'failure_message' => 'The shared authenticated Pixelforge request limit was reached before the provider call.',
+            'available_at' => now()->addSeconds($delay),
+        ]);
+
+        $this->release($delay);
+    }
+
+    private function retry(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
+    {
+        if ($backgroundJob->attempts >= (int) config('pixelforge.retries.maximum_attempts')) {
+            $this->failSubmission($backgroundJob, $failure);
+
+            return;
+        }
+
+        $backoff = (int) config('pixelforge.retries.backoff_seconds') * (2 ** ($backgroundJob->attempts - 1));
+        $delay = max($backoff, $failure->retryAfter ?? 0);
+        DB::transaction(function () use ($backgroundJob, $failure, $delay): void {
+            $generation = Generation::query()
+                ->whereKey($backgroundJob->generation_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $backgroundJob->update([
+                'status' => BackgroundJobStatus::Pending,
+                'progress' => "Submission attempt {$backgroundJob->attempts} did not complete. Another attempt is scheduled.",
+                'failure_code' => $failure->code,
+                'failure_message' => $failure->technicalMessage,
+                'available_at' => now()->addSeconds($delay),
+            ]);
+
+            if ($failure->ambiguous && ! $generation->status->isTerminal()) {
+                $generation->update(['stalled' => true]);
+            }
+        });
+
+        $this->release($delay);
+    }
+
+    private function failSubmission(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
+    {
+        DB::transaction(function () use ($backgroundJob, $failure): void {
+            $generation = Generation::query()
+                ->whereKey($backgroundJob->generation_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $backgroundJob->update([
+                'status' => BackgroundJobStatus::Failed,
+                'progress' => null,
+                'failure_code' => $failure->code,
+                'failure_message' => $failure->technicalMessage,
+                'available_at' => null,
+                'failed_at' => now(),
+                'finished_at' => now(),
+            ]);
+
+            if ($generation->status->isTerminal()) {
+                return;
+            }
+
+            if ($failure->ambiguous) {
+                $generation->update(['stalled' => true]);
+
+                return;
+            }
+
+            $generation->update([
+                'status' => GenerationStatus::Failed,
+                'stalled' => false,
+                'provider_error_code' => $failure->code === 'unexpected_provider_response' ? null : $failure->code,
+                'usage' => null,
+                'actual_provider_cost' => '0.000000000',
+                'actual_user_charge' => '0.000000000',
+                'completed_at' => now(),
             ]);
         });
     }
@@ -87,12 +215,27 @@ class SubmitGeneration implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        BackgroundJob::query()->whereKey($this->backgroundJobId)->update([
-            'status' => BackgroundJobStatus::Failed->value,
-            'failure_code' => 'provider_request_failed',
-            'failure_message' => 'The provider request did not complete successfully.',
-            'failed_at' => now(),
-            'finished_at' => now(),
+        $backgroundJob = BackgroundJob::query()->with('generation')->findOrFail($this->backgroundJobId);
+
+        DB::transaction(function () use ($backgroundJob): void {
+            $backgroundJob->update([
+                'status' => BackgroundJobStatus::Failed,
+                'progress' => null,
+                'failure_code' => 'unexpected_submission_error',
+                'failure_message' => 'The submission job stopped because of an unexpected application or transport error.',
+                'available_at' => null,
+                'failed_at' => now(),
+                'finished_at' => now(),
+            ]);
+
+            if (! $backgroundJob->generation->status->isTerminal()) {
+                $backgroundJob->generation->update(['stalled' => true]);
+            }
+        });
+
+        Log::error('Generation submission job failed unexpectedly.', [
+            'generation_id' => $backgroundJob->generation_id,
+            'background_job_id' => $backgroundJob->id,
         ]);
     }
 }

@@ -17,14 +17,6 @@ export type GenerationJob = {
     finished_at: string | null;
 };
 
-export type AdminBackgroundJob = GenerationJob & {
-    id: number;
-    attempts: number;
-    failure_code: string | null;
-    failure_message: string | null;
-    failed_at: string | null;
-};
-
 export type WebhookReceipt = {
     id: number;
     provider_event_id: string;
@@ -37,13 +29,33 @@ export type WebhookReceipt = {
     processed_at: string | null;
 };
 
+export type GenerationFailureType =
+    | 'ambiguous'
+    | 'service_unavailable'
+    | 'content_policy'
+    | 'invalid_request'
+    | 'submission_conflict'
+    | 'daily_limit'
+    | 'provider_unavailable'
+    | 'generation_failed';
+
+export type GenerationJobDiagnostics = GenerationJob & {
+    queue_uuid: string | null;
+    attempts: number;
+    failure_code: string | null;
+    failure_message: string | null;
+    last_attempt_at: string | null;
+    failed_at: string | null;
+};
+
 export type GenerationDiagnostics = {
     owner: {
         name: string;
         email: string;
     };
+    provider_id: string | null;
     provider_error_code: string | null;
-    background_jobs: AdminBackgroundJob[];
+    jobs: GenerationJobDiagnostics[];
     webhook_events: WebhookReceipt[];
     unmatched_webhook_events: WebhookReceipt[];
 };
@@ -56,6 +68,8 @@ export type Generation = {
     reference_images: string[];
     status: GenerationStatus;
     stalled: boolean;
+    failure: { type: GenerationFailureType } | null;
+    diagnostics?: GenerationDiagnostics;
     quote: {
         rates: Record<string, string>;
         markup_percentage: string;

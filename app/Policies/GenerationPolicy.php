@@ -12,4 +12,9 @@ class GenerationPolicy
     {
         return $user->role === UserRole::Admin || $generation->user_id === $user->id;
     }
+
+    public function viewDiagnostics(User $user, Generation $generation): bool
+    {
+        return $user->role === UserRole::Admin;
+    }
 }
