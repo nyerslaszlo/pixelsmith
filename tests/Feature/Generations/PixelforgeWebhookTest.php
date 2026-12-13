@@ -10,10 +10,12 @@ use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\WebhookEvent;
 use App\Pixelforge\PixelforgeClient;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -415,6 +417,38 @@ test('receipts retain sanitized diagnostics without credentials signatures or pr
         ->not->toContain('Bearer must-not-be-stored', 'token-must-not-be-stored', 'Sensitive provider detail', 'signed-secret');
 });
 
+test('a committed provider event refreshes Dashboard History and Detail live props', function () {
+    config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
+    $generation = Generation::factory()->create(['status' => GenerationStatus::Processing]);
+    $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
+
+    postSignedPixelforgeWebhook($this, $event)->assertOk();
+
+    $this->actingAs($generation->user)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('recentGenerations.0.uuid', $generation->uuid)
+            ->where('recentGenerations.0.status', 'succeeded')
+            ->where('recentGenerations.0.actual_user_charge', '0.381887500')
+        );
+    $this->get(route('generations.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('generations.data.0.uuid', $generation->uuid)
+            ->where('generations.data.0.status', 'succeeded')
+            ->where('generations.data.0.actual_user_charge', '0.381887500')
+        );
+    $this->get(route('generations.show', $generation))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('generation.uuid', $generation->uuid)
+            ->where('generation.status', 'succeeded')
+            ->where('generation.actual_user_charge', '0.381887500')
+            ->where('generation.image_url', 'https://pixelforge.example/signed-result.png')
+        );
+});
+
 test('a changed generation broadcasts its update after the webhook transaction', function () {
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
     $generation = Generation::factory()->create(['status' => GenerationStatus::Queued]);
@@ -425,6 +459,15 @@ test('a changed generation broadcasts its update after the webhook transaction',
 
     Event::assertDispatched(GenerationUpdated::class, function (GenerationUpdated $broadcast) use ($generation): bool {
         return $broadcast->generation->is($generation)
-            && $broadcast->generation->status === GenerationStatus::Processing;
+            && $broadcast->generation->status === GenerationStatus::Processing
+            && $broadcast->broadcastWith() === ['uuid' => $generation->uuid]
+            && array_map(
+                fn (PrivateChannel $channel): string => $channel->name,
+                $broadcast->broadcastOn(),
+            ) === [
+                "private-generations.{$generation->uuid}",
+                "private-users.{$generation->user_id}.generations",
+                'private-admin.generations',
+            ];
     });
 });

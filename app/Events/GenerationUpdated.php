@@ -18,7 +18,11 @@ class GenerationUpdated implements ShouldBroadcast
     /** @return list<PrivateChannel> */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('generations.'.$this->generation->uuid)];
+        return [
+            new PrivateChannel('generations.'.$this->generation->uuid),
+            new PrivateChannel('users.'.$this->generation->user_id.'.generations'),
+            new PrivateChannel('admin.generations'),
+        ];
     }
 
     /** @return array{uuid: string} */

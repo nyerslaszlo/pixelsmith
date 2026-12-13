@@ -10,6 +10,14 @@ Broadcast::channel('generations.{uuid}', function (User $user, string $uuid): bo
     return $generation !== null && $user->can('view', $generation);
 });
 
+Broadcast::channel('users.{id}.generations', function (User $user, string $id): bool {
+    return (string) $user->id === $id;
+});
+
+Broadcast::channel('admin.generations', function (User $user): bool {
+    return $user->can('admin');
+});
+
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (string) $user->id === (string) $id;
 });

@@ -1,11 +1,19 @@
 <?php
 
+use App\Enums\BackgroundJobStatus;
+use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdated;
+use App\Generations\MergeProviderGeneration;
 use App\Jobs\SubmitGeneration;
 use App\Models\ApplicationSetting;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
+use App\Pixelforge\PixelforgeClient;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -73,7 +81,7 @@ function submissionInput(): array
     ];
 }
 
-test('repeated submissions return one snapshotted generation and dispatch one job after commit', function () {
+test('repeated submissions return one snapshotted generation and dispatch one job and broadcast after commit', function () {
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(submissionPricingPayload()),
     ]);
@@ -81,6 +89,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     $input = submissionInput();
+    Event::fake([GenerationUpdated::class]);
 
     actingAs($user)->post(route('generations.store'), $input)
         ->assertRedirect();
@@ -108,6 +117,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     expect(Generation::query()->count())->toBe(1)
         ->and(BackgroundJob::query()->count())->toBe(1);
     Queue::assertPushed(SubmitGeneration::class, 1);
+    Event::assertDispatchedTimes(GenerationUpdated::class, 1);
     Http::assertSentCount(1);
 });
 
@@ -141,22 +151,22 @@ test('the submission job sends stable provider identity and records acceptance s
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
-        app(App\Pixelforge\PixelforgeClient::class),
-        app(App\Generations\MergeProviderGeneration::class),
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
     );
 
     $generation->refresh();
     $backgroundJob->refresh();
     expect($generation->provider_id)->toBe('gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K')
-        ->and($generation->status)->toBe(App\Enums\GenerationStatus::Queued)
+        ->and($generation->status)->toBe(GenerationStatus::Queued)
         ->and($generation->locked_rates)->toBe(submissionPricingPayload()['rates'])
         ->and($generation->provider_created_at?->toIso8601ZuluString())->toBe('2026-11-04T14:03:11Z')
         ->and($generation->accepted_at)->not->toBeNull()
-        ->and($backgroundJob->status)->toBe(App\Enums\BackgroundJobStatus::Completed)
+        ->and($backgroundJob->status)->toBe(BackgroundJobStatus::Completed)
         ->and($backgroundJob->attempts)->toBe(1)
         ->and($backgroundJob->started_at)->not->toBeNull()
         ->and($backgroundJob->finished_at)->not->toBeNull();
-    Http::assertSent(function (Illuminate\Http\Client\Request $request) use ($generation): bool {
+    Http::assertSent(function (Request $request) use ($generation): bool {
         return $request->url() === 'https://pixelforge.promptedit.dev/v1/generations'
             && $request->method() === 'POST'
             && $request->header('Authorization')[0] === 'Bearer test-key'
@@ -194,7 +204,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
     $generation = Generation::query()->sole();
     $generation->update([
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
-        'status' => App\Enums\GenerationStatus::Succeeded,
+        'status' => GenerationStatus::Succeeded,
         'locked_rates' => submissionPricingPayload()['rates'],
         'image_url' => 'https://pixelforge.example/signed-result.png',
         'usage' => [
@@ -212,18 +222,18 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
     $backgroundJob = $generation->backgroundJobs()->sole();
 
     (new SubmitGeneration($backgroundJob->id))->handle(
-        app(App\Pixelforge\PixelforgeClient::class),
-        app(App\Generations\MergeProviderGeneration::class),
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
     );
 
     $generation->refresh();
-    expect($generation->status)->toBe(App\Enums\GenerationStatus::Succeeded)
+    expect($generation->status)->toBe(GenerationStatus::Succeeded)
         ->and($generation->image_url)->toBe('https://pixelforge.example/signed-result.png')
         ->and($generation->actual_provider_cost)->toBe('0.305510000')
         ->and($generation->actual_user_charge)->toBe('0.381887500')
         ->and($generation->provider_completed_at?->toIso8601ZuluString())->toBe('2026-11-04T14:03:29Z')
-        ->and($backgroundJob->refresh()->status)->toBe(App\Enums\BackgroundJobStatus::Completed);
-    Http::assertSent(function (Illuminate\Http\Client\Request $request) use ($generation): bool {
+        ->and($backgroundJob->refresh()->status)->toBe(BackgroundJobStatus::Completed);
+    Http::assertSent(function (Request $request) use ($generation): bool {
         return $request->url() === 'https://pixelforge.promptedit.dev/v1/generations'
             && $request->header('Idempotency-Key')[0] === $generation->submission_uuid;
     });
@@ -265,12 +275,12 @@ test('a terminal idempotent replay stores its result and exact charges', functio
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
-        app(App\Pixelforge\PixelforgeClient::class),
-        app(App\Generations\MergeProviderGeneration::class),
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
     );
 
     $generation->refresh();
-    expect($generation->status)->toBe(App\Enums\GenerationStatus::Succeeded)
+    expect($generation->status)->toBe(GenerationStatus::Succeeded)
         ->and($generation->image_url)->toBe('https://pixelforge.example/signed-result.png')
         ->and($generation->image_url_expires_at?->toIso8601ZuluString())->toBe('2026-11-05T14:03:29Z')
         ->and($generation->usage['total_tokens'])->toBe(10411)
@@ -354,5 +364,5 @@ test('submission identity is constrained per user at the database boundary', fun
     expect(Generation::query()->where('submission_uuid', $uuid)->count())->toBe(2);
 
     expect(fn () => Generation::factory()->for($user)->create(['submission_uuid' => $uuid]))
-        ->toThrow(Illuminate\Database\QueryException::class);
+        ->toThrow(QueryException::class);
 });

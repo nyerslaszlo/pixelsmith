@@ -251,5 +251,9 @@
     "Reconciliation": "Reconciliation",
     "Pending": "Pending",
     "Running": "Running",
-    "Completed": "Completed"
+    "Completed": "Completed",
+    "Start a new image or check your latest generation results.": "Start a new image or check your latest generation results.",
+    "View generation history": "View generation history",
+    "Recent generations": "Recent generations",
+    "Your five most recent requests and their current status.": "Your five most recent requests and their current status."
 }
