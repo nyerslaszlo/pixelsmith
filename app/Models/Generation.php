@@ -60,6 +60,7 @@ use Illuminate\Support\Carbon;
  * @property-read Generation|null $retryOf
  * @property-read Collection<int, BackgroundJob> $backgroundJobs
  * @property-read BackgroundJob|null $latestBackgroundJob
+ * @property-read Collection<int, WebhookEvent> $webhookEvents
  */
 #[Fillable([
     'uuid', 'user_id', 'retry_of_generation_id', 'submission_uuid', 'provider_id',
@@ -113,6 +114,12 @@ class Generation extends Model
     public function backgroundJobs(): HasMany
     {
         return $this->hasMany(BackgroundJob::class);
+    }
+
+    /** @return HasMany<WebhookEvent, $this> */
+    public function webhookEvents(): HasMany
+    {
+        return $this->hasMany(WebhookEvent::class);
     }
 
     /** @return HasOne<BackgroundJob, $this> */

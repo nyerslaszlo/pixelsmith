@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\GenerationStatus;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
+use App\Models\WebhookEvent;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -102,6 +103,18 @@ class GenerationResource extends JsonResource
             ],
             'provider_id' => $this->provider_id,
             'provider_error_code' => $this->provider_error_code,
+            'webhook_events' => $this->webhookEvents
+                ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
+                ->values()
+                ->all(),
+            'unmatched_webhook_events' => WebhookEvent::query()
+                ->whereNull('generation_id')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
+                ->values()
+                ->all(),
             'jobs' => $this->backgroundJobs->map(fn (BackgroundJob $job): array => [
                 'type' => $job->type->value,
                 'status' => $job->status->value,
@@ -117,6 +130,22 @@ class GenerationResource extends JsonResource
                 'finished_at' => $job->finished_at?->toJSON(),
                 'failed_at' => $job->failed_at?->toJSON(),
             ])->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function webhookDiagnostic(WebhookEvent $event): array
+    {
+        return [
+            'id' => $event->id,
+            'provider_event_id' => $event->provider_event_id,
+            'type' => $event->type,
+            'processing_state' => $event->processing_state,
+            'processing_error' => $event->processing_error,
+            'delivery_attempt' => $event->delivery_attempt,
+            'signature_timestamp' => $event->signature_timestamp->toJSON(),
+            'received_at' => $event->received_at->toJSON(),
+            'processed_at' => $event->processed_at?->toJSON(),
         ];
     }
 

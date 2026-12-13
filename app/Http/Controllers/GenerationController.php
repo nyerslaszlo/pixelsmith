@@ -40,6 +40,7 @@ class GenerationController extends Controller
             $generation->load([
                 'user',
                 'backgroundJobs' => fn ($query) => $query->orderBy('id'),
+                'webhookEvents' => fn ($query) => $query->orderByDesc('id'),
             ]);
         }
 

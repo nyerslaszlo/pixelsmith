@@ -3,9 +3,11 @@
 use App\Http\Controllers\Admin\PricingController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\GenerationQuoteController;
+use App\Http\Controllers\PixelforgeWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+Route::post('webhooks/pixelforge', PixelforgeWebhookController::class)->name('webhooks.pixelforge');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');

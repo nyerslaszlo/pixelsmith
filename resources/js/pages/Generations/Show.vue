@@ -3,7 +3,7 @@ import { Head, setLayoutProps } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { index, show } from '@/routes/generations';
-import type { Generation, GenerationStatus } from '@/types';
+import type { Generation, GenerationStatus, WebhookReceipt } from '@/types';
 
 const props = defineProps<{
     generation: Generation;
@@ -20,6 +20,30 @@ setLayoutProps({
             href: show(props.generation.uuid),
         },
     ],
+});
+
+const webhookSections = computed(() => {
+    const diagnostics = props.generation.diagnostics;
+
+    if (!diagnostics) return [];
+
+    const sections = [
+        {
+            key: 'associated',
+            title: trans('Webhook receipts'),
+            receipts: diagnostics.webhook_events,
+        },
+    ];
+
+    if (diagnostics.unmatched_webhook_events.length) {
+        sections.push({
+            key: 'unmatched',
+            title: trans('Unmatched webhook receipts'),
+            receipts: diagnostics.unmatched_webhook_events,
+        });
+    }
+
+    return sections;
 });
 
 const failureCopy = computed(() => {
@@ -116,6 +140,15 @@ function formatDate(value: string | null): string {
         dateStyle: 'medium',
         timeStyle: 'short',
     }).format(new Date(value));
+}
+
+function receiptColor(
+    receipt: WebhookReceipt,
+): 'success' | 'error' | 'warning' {
+    if (receipt.processing_state === 'processed') return 'success';
+    if (receipt.processing_state === 'terminal_conflict') return 'error';
+
+    return 'warning';
 }
 
 function statusColor(
@@ -407,7 +440,7 @@ function statusColor(
                             <dd class="mt-1 text-muted">
                                 <template v-if="generation.job">
                                     {{
-                                        $t('Submission job: :status', {
+                                        $t('Background job: :status', {
                                             status: generation.job.status,
                                         })
                                     }}
@@ -643,6 +676,78 @@ function statusColor(
                         </dl>
                     </li>
                 </ol>
+
+                <section
+                    v-for="section in webhookSections"
+                    :key="section.key"
+                    class="space-y-4"
+                >
+                    <h3 class="font-semibold text-highlighted">
+                        {{ section.title }}
+                    </h3>
+                    <ol v-if="section.receipts.length" class="space-y-4">
+                        <li
+                            v-for="receipt in section.receipts"
+                            :key="receipt.id"
+                            class="space-y-3 rounded-lg border border-muted p-4"
+                        >
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <span
+                                    class="text-sm font-medium text-highlighted"
+                                >
+                                    {{ receipt.type }}
+                                </span>
+                                <UBadge
+                                    :color="receiptColor(receipt)"
+                                    variant="subtle"
+                                    :label="receipt.processing_state"
+                                />
+                            </div>
+                            <p class="font-mono text-xs break-all text-muted">
+                                {{ receipt.provider_event_id }}
+                            </p>
+                            <dl
+                                class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3"
+                            >
+                                <div>
+                                    <dt class="font-medium text-highlighted">
+                                        {{ $t('Delivery attempt') }}
+                                    </dt>
+                                    <dd class="mt-1 text-muted">
+                                        {{ receipt.delivery_attempt ?? '—' }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt class="font-medium text-highlighted">
+                                        {{ $t('Received') }}
+                                    </dt>
+                                    <dd class="mt-1 text-muted">
+                                        {{ formatDate(receipt.received_at) }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt class="font-medium text-highlighted">
+                                        {{ $t('Processed') }}
+                                    </dt>
+                                    <dd class="mt-1 text-muted">
+                                        {{ formatDate(receipt.processed_at) }}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <p
+                                v-if="receipt.processing_error"
+                                class="text-sm text-error"
+                            >
+                                {{ receipt.processing_error }}
+                            </p>
+                        </li>
+                    </ol>
+                    <p v-else class="text-sm text-muted">
+                        {{ $t('No webhook receipts recorded.') }}
+                    </p>
+                </section>
             </div>
         </UCard>
     </div>
