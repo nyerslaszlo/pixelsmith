@@ -8,7 +8,7 @@ import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { dashboard } from '@/routes';
 import { edit as editPricing } from '@/routes/admin/pricing';
-import { create } from '@/routes/generations';
+import { create, index } from '@/routes/generations';
 import type { NavItem } from '@/types';
 
 const page = usePage();
@@ -23,6 +23,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: trans('Generate'),
         href: create(),
         icon: 'i-lucide-sparkles',
+    },
+    {
+        title: trans('History'),
+        href: index(),
+        icon: 'i-lucide-history',
     },
     ...(page.props.auth.user.role === 'admin'
         ? [
