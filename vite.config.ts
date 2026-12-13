@@ -1,9 +1,11 @@
 import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
+import ui from '@nuxt/ui/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
+import i18n from 'laravel-vue-i18n/vite';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
@@ -27,6 +29,8 @@ export default defineConfig({
                 },
             },
         }),
+        ui({ router: 'inertia' }),
+        i18n(),
         wayfinder({
             formVariants: true,
         }),
