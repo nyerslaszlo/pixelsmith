@@ -43,7 +43,7 @@ const props = defineProps<{
     totals: LocalTotals;
     rows: FinancialRow[];
     daily: DailyRow[];
-    reconciliation: RangeReconciliation;
+    reconciliation?: RangeReconciliation;
     discrepancies: FinancialDiscrepancy[];
 }>();
 
@@ -94,6 +94,30 @@ const selectedUserName = computed(() => {
         null
     );
 });
+
+/** Two weeks keeps multi-month reports scannable without another server round trip. */
+const DAILY_ROWS_PER_PAGE = 14;
+const dailyPage = ref(1);
+const paginatedDaily = computed(() => {
+    const offset = (dailyPage.value - 1) * DAILY_ROWS_PER_PAGE;
+
+    return props.daily.slice(offset, offset + DAILY_ROWS_PER_PAGE);
+});
+const dailyRangeStart = computed(() =>
+    props.daily.length === 0
+        ? 0
+        : (dailyPage.value - 1) * DAILY_ROWS_PER_PAGE + 1,
+);
+const dailyRangeEnd = computed(() =>
+    Math.min(dailyPage.value * DAILY_ROWS_PER_PAGE, props.daily.length),
+);
+
+watch(
+    () => props.daily,
+    () => {
+        dailyPage.value = 1;
+    },
+);
 </script>
 
 <template>
@@ -112,6 +136,7 @@ const selectedUserName = computed(() => {
                 </p>
             </div>
             <UBadge
+                v-if="reconciliation"
                 :color="statusColor(reconciliation.status)"
                 variant="subtle"
                 size="lg"
@@ -307,6 +332,7 @@ const selectedUserName = computed(() => {
         </section>
 
         <section
+            v-if="reconciliation"
             aria-labelledby="range-reconciliation-heading"
             class="space-y-4"
         >
@@ -324,10 +350,10 @@ const selectedUserName = computed(() => {
                         :label="statusLabel(reconciliation.status)"
                     />
                 </div>
-                <p class="mt-1 max-w-3xl text-sm text-muted">
+                <p class="mt-1 max-w-3xl text-sm leading-6 text-muted">
                     {{
                         $t(
-                            'Reconciles current-fingerprint Pixelsmith records for all users in the selected range against the :environment Pixelforge API key (:fingerprint). Per-user figures are never allocated from or verified by the per-key provider aggregate.',
+                            'Compare Pixelsmith’s records for all users in this date range with usage reported by the :environment Pixelforge account. Configuration :fingerprint identifies the API setup used for this check. Pixelforge reports one total per API key, so these figures cannot verify or distribute costs between individual users.',
                             {
                                 environment: usage.environment,
                                 fingerprint: `${attribution.fingerprint.slice(0, 12)}…`,
@@ -502,19 +528,44 @@ const selectedUserName = computed(() => {
                     id="daily-reconciliation-heading"
                     class="text-base font-semibold text-highlighted"
                 >
-                    {{ $t('Daily financial totals and reconciliation') }}
+                    {{ $t('Daily financial totals') }}
                 </h2>
                 <p class="mt-1 text-sm text-muted">
                     {{
                         $t(
-                            'Daily reconciliation covers every user for the current provider fingerprint. Excluded records remain in selected-range and per-user local totals, and provider zero-usage days stay visible.',
+                            'For each day, compare what Pixelsmith recorded for all users with the usage Pixelforge reported for the current API setup. Records from another API setup remain in the per-user and selected-range totals. Days with no Pixelforge usage are still shown.',
                         )
                     }}
                 </p>
             </div>
 
-            <FinancialReportDailyTable :daily="daily" />
-            <FinancialReportDailyCards :daily="daily" />
+            <FinancialReportDailyTable :daily="paginatedDaily" />
+            <FinancialReportDailyCards :daily="paginatedDaily" />
+
+            <nav
+                v-if="daily.length > DAILY_ROWS_PER_PAGE"
+                class="flex flex-col gap-4 border-t border-muted pt-4 sm:flex-row sm:items-center sm:justify-between"
+                :aria-label="$t('Daily report pages')"
+            >
+                <p class="text-sm text-muted tabular-nums">
+                    {{
+                        $t('Showing :start–:end of :total days', {
+                            start: formatNumber(dailyRangeStart),
+                            end: formatNumber(dailyRangeEnd),
+                            total: formatNumber(daily.length),
+                        })
+                    }}
+                </p>
+                <UPagination
+                    v-model:page="dailyPage"
+                    :total="daily.length"
+                    :items-per-page="DAILY_ROWS_PER_PAGE"
+                    :sibling-count="1"
+                    :show-controls="false"
+                    variant="ghost"
+                    active-variant="soft"
+                />
+            </nav>
         </section>
 
         <section aria-labelledby="per-user-heading" class="space-y-4">

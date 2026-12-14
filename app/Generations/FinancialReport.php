@@ -24,7 +24,7 @@ use Carbon\CarbonImmutable;
  * @phpstan-type Attribution array{fingerprint: string, included_generation_count: int, excluded_generation_count: int, different_fingerprint_count: int, legacy_generation_count: int}
  * @phpstan-type RangeDifference array{generation_count: int, provider_cost: string, tokens: TokenTotals, tokens_status: 'available'|'incomplete'}
  * @phpstan-type RangeReconciliation array{status: 'match'|'mismatch'|'unavailable', local: LocalRange, provider_total: UsageTotals|null, provider_daily_total: UsageTotals|null, provider_total_difference: RangeDifference|null, provider_daily_difference: RangeDifference|null}
- * @phpstan-type FinancialReportResult array{attribution: Attribution, rows: list<FinancialRow>, totals: LocalTotals, daily: list<DailyFinancialRow>, reconciliation: RangeReconciliation, discrepancies: list<FinancialDiscrepancy>}
+ * @phpstan-type FinancialReportResult array{attribution: Attribution, rows: list<FinancialRow>, totals: LocalTotals, daily: list<DailyFinancialRow>, reconciliation?: RangeReconciliation, discrepancies: list<FinancialDiscrepancy>}
  */
 class FinancialReport
 {
@@ -257,31 +257,33 @@ class FinancialReport
         }
         unset($day);
 
+        $reconciliation = $usage === null
+            ? [
+                'status' => 'unavailable',
+                'local' => $localRange,
+                'provider_total' => null,
+                'provider_daily_total' => null,
+                'provider_total_difference' => null,
+                'provider_daily_difference' => null,
+            ]
+            : [
+                'status' => $this->reconciliationStatus($localRange, $usage['total'])
+                    && $this->reconciliationStatus($localRange, $providerDailyTotal)
+                    ? 'match'
+                    : 'mismatch',
+                'local' => $localRange,
+                'provider_total' => $usage['total'],
+                'provider_daily_total' => $providerDailyTotal,
+                'provider_total_difference' => $this->rangeDifference($localRange, $usage['total']),
+                'provider_daily_difference' => $this->rangeDifference($localRange, $providerDailyTotal),
+            ];
+
         return [
             'attribution' => $attribution,
             'rows' => $rows,
             'totals' => $this->summarizeRows($rows),
             'daily' => array_values($daily),
-            'reconciliation' => $usage === null
-                ? [
-                    'status' => 'unavailable',
-                    'local' => $localRange,
-                    'provider_total' => null,
-                    'provider_daily_total' => null,
-                    'provider_total_difference' => null,
-                    'provider_daily_difference' => null,
-                ]
-                : [
-                    'status' => $this->reconciliationStatus($localRange, $usage['total'])
-                        && $this->reconciliationStatus($localRange, $providerDailyTotal)
-                        ? 'match'
-                        : 'mismatch',
-                    'local' => $localRange,
-                    'provider_total' => $usage['total'],
-                    'provider_daily_total' => $providerDailyTotal,
-                    'provider_total_difference' => $this->rangeDifference($localRange, $usage['total']),
-                    'provider_daily_difference' => $this->rangeDifference($localRange, $providerDailyTotal),
-                ],
+            ...($reconciliation['status'] === 'match' ? [] : ['reconciliation' => $reconciliation]),
             'discrepancies' => $discrepancies,
         ];
     }

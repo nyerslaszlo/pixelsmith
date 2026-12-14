@@ -188,11 +188,7 @@ test('the report calculates worked multi-user multi-day totals and reconciles ex
             ->where('daily.2.generation_count', 0)
             ->where('daily.2.provider.generations', 0)
             ->where('daily.2.reconciliation.status', 'match')
-            ->where('reconciliation.status', 'match')
-            ->where('reconciliation.local.credit_spend', '0.810000003')
-            ->where('reconciliation.provider_total.cost_usd', '0.410000001')
-            ->where('reconciliation.provider_daily_total.cost_usd', '0.410000001')
-            ->where('reconciliation.provider_total_difference.provider_cost', '0.000000000')
+            ->missing('reconciliation')
         );
 });
 
@@ -252,9 +248,7 @@ test('current-key reconciliation excludes rotated key other environment and lega
             ->where('daily.0.provider_cost', '0.050000000')
             ->where('daily.0.discrepancy_count', 3)
             ->where('daily.0.reconciliation.status', 'match')
-            ->where('reconciliation.local.generation_count', 1)
-            ->where('reconciliation.local.credit_spend', '0.100000000')
-            ->where('reconciliation.status', 'match')
+            ->missing('reconciliation')
             ->count('discrepancies', 3)
             ->where('discrepancies.0.type', 'provider_fingerprint_mismatch')
             ->where('discrepancies.1.type', 'provider_fingerprint_mismatch')
@@ -311,8 +305,7 @@ test('user filtering limits per-user figures without filtering daily provider re
             ->where('daily.0.generation_count', 2)
             ->where('daily.0.provider_cost', '0.150000000')
             ->where('daily.0.reconciliation.status', 'match')
-            ->where('reconciliation.local.generation_count', 2)
-            ->where('reconciliation.status', 'match')
+            ->missing('reconciliation')
             ->count('users', 3)
         );
 });
@@ -492,7 +485,7 @@ test('completion timestamp differences only conflict across UTC billing days', f
         ->assertInertia(fn (Assert $page) => $page
             ->where('daily.0.discrepancy_count', $discrepancyCount)
             ->count('discrepancies', $discrepancyCount)
-            ->where('reconciliation.status', 'match')
+            ->missing('reconciliation')
         );
 })->with([
     'ordinary same-day processing delay' => ['2026-11-01T23:59:58Z', 0],

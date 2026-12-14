@@ -43,8 +43,5 @@
     </head>
     <body class="font-sans antialiased">
         <x-inertia::app class="isolate" />
-    <!-- impeccable-live-start -->
-<script src="http://localhost:8400/live.js?token=20704486-dc9d-40a5-96d1-74dd0d5c585f"></script>
-<!-- impeccable-live-end -->
-</body>
+    </body>
 </html>
