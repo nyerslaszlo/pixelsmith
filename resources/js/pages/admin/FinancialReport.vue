@@ -3,47 +3,29 @@ import { Form, Head } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import FinancialReportController from '@/actions/App/Http/Controllers/Admin/FinancialReportController';
+import FinancialReportDailyCards from '@/components/FinancialReportDailyCards.vue';
+import FinancialReportDailyTable from '@/components/FinancialReportDailyTable.vue';
+import FinancialReportProviderTotals from '@/components/FinancialReportProviderTotals.vue';
+import FinancialReportUserCards from '@/components/FinancialReportUserCards.vue';
+import FinancialReportUserTable from '@/components/FinancialReportUserTable.vue';
+import {
+    formatReportAmount as formatAmount,
+    formatReportDate as formatDate,
+    formatReportNumber as formatNumber,
+    reconciliationStatusColor as statusColor,
+    reconciliationStatusLabel as statusLabel,
+    tokenTotal,
+} from '@/lib/financial-report';
 import { index } from '@/routes/admin/financial-report';
-
-type TokenTotals = {
-    input_text_tokens: number;
-    input_image_tokens: number;
-    output_tokens: number;
-    reasoning_tokens: number;
-};
-
-type ProviderTotals = TokenTotals & {
-    generations: number;
-    cost_usd: string;
-};
-
-type ProviderDay = ProviderTotals & {
-    date: string;
-};
-
-type LocalTotals = {
-    generation_count: number;
-    credit_spend: string;
-    provider_cost: string;
-    profit: string;
-};
-
-type DailyRow = LocalTotals & {
-    date: string;
-    tokens: TokenTotals;
-    tokens_complete: boolean;
-    discrepancy_count: number;
-    provider: ProviderDay | null;
-    reconciliation: {
-        status: ReconciliationStatus;
-        generation_count_difference: number | null;
-        provider_cost_difference: string | null;
-        token_differences: TokenTotals | null;
-        tokens_status: 'available' | 'incomplete' | 'unavailable';
-    };
-};
-
-type ReconciliationStatus = 'match' | 'mismatch' | 'unavailable';
+import type {
+    DailyRow,
+    FinancialDiscrepancy,
+    FinancialRow,
+    LocalTotals,
+    ProviderAttribution,
+    RangeReconciliation,
+    TokenTotals,
+} from '@/types/financial-report';
 
 const props = defineProps<{
     filters: {
@@ -57,42 +39,12 @@ const props = defineProps<{
         warning: string | null;
         environment: string;
     };
+    attribution: ProviderAttribution;
     totals: LocalTotals;
-    rows: Array<
-        LocalTotals & {
-            date: string;
-            user: { id: number; name: string; email: string };
-        }
-    >;
+    rows: FinancialRow[];
     daily: DailyRow[];
-    reconciliation: {
-        status: ReconciliationStatus;
-        local: LocalTotals & {
-            tokens: TokenTotals;
-            tokens_complete: boolean;
-        };
-        provider_total: ProviderTotals | null;
-        provider_daily_total: ProviderTotals | null;
-        provider_total_difference: {
-            generation_count: number;
-            provider_cost: string;
-            tokens: TokenTotals;
-            tokens_status: 'available' | 'incomplete';
-        } | null;
-        provider_daily_difference: {
-            generation_count: number;
-            provider_cost: string;
-            tokens: TokenTotals;
-            tokens_status: 'available' | 'incomplete';
-        } | null;
-    };
-    discrepancies: Array<{
-        generation_uuid: string;
-        user: { id: number; name: string };
-        date: string | null;
-        type: string;
-        message: string;
-    }>;
+    reconciliation: RangeReconciliation;
+    discrepancies: FinancialDiscrepancy[];
 }>();
 
 defineOptions({
@@ -142,66 +94,6 @@ const selectedUserName = computed(() => {
         null
     );
 });
-
-function formatDate(date: string): string {
-    return new Date(`${date}T00:00:00Z`).toLocaleDateString('en', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        timeZone: 'UTC',
-    });
-}
-
-function formatAmount(value: string | null): string {
-    if (value === null) {
-        return '—';
-    }
-
-    const negative = value.startsWith('-');
-    const unsigned = negative ? value.slice(1) : value;
-    const [whole, fraction = ''] = unsigned.split('.');
-    const decimals = fraction.replace(/0+$/, '');
-
-    return `${negative ? '-' : ''}$${whole}.${decimals || '0'}`;
-}
-
-function formatNumber(value: number | null): string {
-    return value === null ? '—' : new Intl.NumberFormat('en').format(value);
-}
-
-function tokenTotal(tokens: TokenTotals): number {
-    return (
-        tokens.input_text_tokens +
-        tokens.input_image_tokens +
-        tokens.output_tokens +
-        tokens.reasoning_tokens
-    );
-}
-
-function tokenDifference(day: DailyRow): number | null {
-    if (
-        day.provider === null ||
-        day.reconciliation.token_differences === null
-    ) {
-        return null;
-    }
-
-    return tokenTotal(day.reconciliation.token_differences);
-}
-
-function statusColor(
-    status: ReconciliationStatus,
-): 'success' | 'error' | 'neutral' {
-    if (status === 'match') {
-        return 'success';
-    }
-
-    return status === 'mismatch' ? 'error' : 'neutral';
-}
-
-function statusLabel(status: ReconciliationStatus): string {
-    return trans(status.charAt(0).toUpperCase() + status.slice(1));
-}
 </script>
 
 <template>
@@ -316,6 +208,30 @@ function statusLabel(status: ReconciliationStatus): string {
             :description="usage.warning"
         />
 
+        <UAlert
+            v-if="attribution.excluded_generation_count > 0"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-key-round"
+            :title="$t('Some local records use another provider environment')"
+            :description="
+                $t(
+                    ':count records are excluded from current-key reconciliation (:legacy legacy, :different different key or base URL). They remain in local selected-range and per-user totals.',
+                    {
+                        count: formatNumber(
+                            attribution.excluded_generation_count,
+                        ),
+                        legacy: formatNumber(
+                            attribution.legacy_generation_count,
+                        ),
+                        different: formatNumber(
+                            attribution.different_fingerprint_count,
+                        ),
+                    },
+                )
+            "
+        />
+
         <section aria-labelledby="selected-totals-heading">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -411,149 +327,21 @@ function statusLabel(status: ReconciliationStatus): string {
                 <p class="mt-1 max-w-3xl text-sm text-muted">
                     {{
                         $t(
-                            'Reconciles all Pixelsmith users in the selected range against the :environment Pixelforge API key. Per-user figures are never allocated from or verified by the per-key provider aggregate.',
-                            { environment: usage.environment },
+                            'Reconciles current-fingerprint Pixelsmith records for all users in the selected range against the :environment Pixelforge API key (:fingerprint). Per-user figures are never allocated from or verified by the per-key provider aggregate.',
+                            {
+                                environment: usage.environment,
+                                fingerprint: `${attribution.fingerprint.slice(0, 12)}…`,
+                            },
                         )
                     }}
                 </p>
             </div>
 
-            <div
-                class="grid border-y border-muted md:grid-cols-3 md:divide-x md:divide-muted"
-            >
-                <div class="py-4 md:pr-5">
-                    <h3 class="text-sm font-medium text-highlighted">
-                        {{ $t('Pixelsmith, all users') }}
-                    </h3>
-                    <dl class="mt-3 space-y-2 text-sm">
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Generations') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        reconciliation.local.generation_count,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">
-                                {{ $t('Provider Cost') }}
-                            </dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatAmount(
-                                        reconciliation.local.provider_cost,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Total tokens') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        tokenTotal(reconciliation.local.tokens),
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                    </dl>
-                </div>
-                <div class="border-t border-muted py-4 md:border-t-0 md:px-5">
-                    <h3 class="text-sm font-medium text-highlighted">
-                        {{ $t('Pixelforge total') }}
-                    </h3>
-                    <dl
-                        v-if="reconciliation.provider_total"
-                        class="mt-3 space-y-2 text-sm"
-                    >
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Generations') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        reconciliation.provider_total
-                                            .generations,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('cost_usd') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatAmount(
-                                        reconciliation.provider_total.cost_usd,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Total tokens') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        tokenTotal(
-                                            reconciliation.provider_total,
-                                        ),
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                    </dl>
-                    <p v-else class="mt-3 text-sm text-muted">
-                        {{ $t('Provider figures are unavailable.') }}
-                    </p>
-                </div>
-                <div class="border-t border-muted py-4 md:border-t-0 md:pl-5">
-                    <h3 class="text-sm font-medium text-highlighted">
-                        {{ $t('Sum of Pixelforge daily rows') }}
-                    </h3>
-                    <dl
-                        v-if="reconciliation.provider_daily_total"
-                        class="mt-3 space-y-2 text-sm"
-                    >
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Generations') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        reconciliation.provider_daily_total
-                                            .generations,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('cost_usd') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatAmount(
-                                        reconciliation.provider_daily_total
-                                            .cost_usd,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-muted">{{ $t('Total tokens') }}</dt>
-                            <dd class="tabular-nums">
-                                {{
-                                    formatNumber(
-                                        tokenTotal(
-                                            reconciliation.provider_daily_total,
-                                        ),
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                    </dl>
-                    <p v-else class="mt-3 text-sm text-muted">
-                        {{ $t('Provider figures are unavailable.') }}
-                    </p>
-                </div>
-            </div>
+            <FinancialReportProviderTotals
+                :local="reconciliation.local"
+                :provider-total="reconciliation.provider_total"
+                :provider-daily-total="reconciliation.provider_daily_total"
+            />
 
             <div
                 v-if="reconciliation.provider_total_difference"
@@ -719,285 +507,14 @@ function statusLabel(status: ReconciliationStatus): string {
                 <p class="mt-1 text-sm text-muted">
                     {{
                         $t(
-                            'Daily rows always cover every user so provider zero-usage days and mismatches remain visible.',
+                            'Daily reconciliation covers every user for the current provider fingerprint. Excluded records remain in selected-range and per-user local totals, and provider zero-usage days stay visible.',
                         )
                     }}
                 </p>
             </div>
 
-            <div class="hidden overflow-x-auto md:block">
-                <table class="w-full min-w-6xl text-sm">
-                    <thead
-                        class="border-b border-muted text-left text-xs text-muted"
-                    >
-                        <tr>
-                            <th scope="col" class="py-2 pr-4 font-medium">
-                                {{ $t('UTC day') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Generations') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Credit Spend') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Provider Cost') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Profit') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Pixelforge cost_usd') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Cost difference') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Tokens local / provider') }}
-                            </th>
-                            <th scope="col" class="py-2 text-right font-medium">
-                                {{ $t('State') }}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-muted">
-                        <tr v-for="day in daily" :key="day.date">
-                            <th
-                                scope="row"
-                                class="py-3 pr-4 text-left font-medium whitespace-nowrap"
-                            >
-                                {{ formatDate(day.date) }}
-                                <span
-                                    v-if="day.discrepancy_count"
-                                    class="block text-xs font-normal text-warning"
-                                >
-                                    {{
-                                        $t(':count discrepancies', {
-                                            count: formatNumber(
-                                                day.discrepancy_count,
-                                            ),
-                                        })
-                                    }}
-                                </span>
-                            </th>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatNumber(day.generation_count) }}
-                                <span
-                                    v-if="day.provider"
-                                    class="block text-xs text-muted"
-                                >
-                                    /
-                                    {{ formatNumber(day.provider.generations) }}
-                                </span>
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatAmount(day.credit_spend) }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatAmount(day.provider_cost) }}
-                            </td>
-                            <td
-                                class="py-3 pr-4 text-right tabular-nums"
-                                :class="
-                                    day.profit.startsWith('-')
-                                        ? 'text-error'
-                                        : ''
-                                "
-                            >
-                                {{ formatAmount(day.profit) }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{
-                                    formatAmount(day.provider?.cost_usd ?? null)
-                                }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{
-                                    formatAmount(
-                                        day.reconciliation
-                                            .provider_cost_difference,
-                                    )
-                                }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatNumber(tokenTotal(day.tokens)) }} /
-                                {{
-                                    formatNumber(
-                                        day.provider
-                                            ? tokenTotal(day.provider)
-                                            : null,
-                                    )
-                                }}
-                                <span
-                                    v-if="tokenDifference(day) !== null"
-                                    class="block text-xs text-muted"
-                                >
-                                    {{
-                                        $t('Difference: :count', {
-                                            count: formatNumber(
-                                                tokenDifference(day),
-                                            ),
-                                        })
-                                    }}
-                                </span>
-                            </td>
-                            <td class="py-3 text-right">
-                                <UBadge
-                                    :color="
-                                        statusColor(day.reconciliation.status)
-                                    "
-                                    variant="subtle"
-                                    :label="
-                                        statusLabel(day.reconciliation.status)
-                                    "
-                                />
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="divide-y divide-muted border-y border-muted md:hidden">
-                <article
-                    v-for="day in daily"
-                    :key="day.date"
-                    class="space-y-3 py-5"
-                >
-                    <div class="flex items-center justify-between gap-3">
-                        <h3 class="font-medium text-highlighted">
-                            {{ formatDate(day.date) }}
-                        </h3>
-                        <UBadge
-                            :color="statusColor(day.reconciliation.status)"
-                            variant="subtle"
-                            :label="statusLabel(day.reconciliation.status)"
-                        />
-                    </div>
-                    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Generations local / provider') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatNumber(day.generation_count) }} /
-                                {{
-                                    formatNumber(
-                                        day.provider?.generations ?? null,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Tokens local / provider') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatNumber(tokenTotal(day.tokens)) }} /
-                                {{
-                                    formatNumber(
-                                        day.provider
-                                            ? tokenTotal(day.provider)
-                                            : null,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Credit Spend') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatAmount(day.credit_spend) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Profit') }}
-                            </dt>
-                            <dd
-                                class="mt-1 tabular-nums"
-                                :class="
-                                    day.profit.startsWith('-')
-                                        ? 'text-error'
-                                        : ''
-                                "
-                            >
-                                {{ formatAmount(day.profit) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Provider Cost') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatAmount(day.provider_cost) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Pixelforge cost_usd') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{
-                                    formatAmount(day.provider?.cost_usd ?? null)
-                                }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Cost difference') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{
-                                    formatAmount(
-                                        day.reconciliation
-                                            .provider_cost_difference,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Token difference') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatNumber(tokenDifference(day)) }}
-                            </dd>
-                        </div>
-                    </dl>
-                    <p
-                        v-if="day.discrepancy_count"
-                        class="text-xs text-warning"
-                    >
-                        {{
-                            $t(':count completion or usage discrepancies', {
-                                count: formatNumber(day.discrepancy_count),
-                            })
-                        }}
-                    </p>
-                </article>
-            </div>
+            <FinancialReportDailyTable :daily="daily" />
+            <FinancialReportDailyCards :daily="daily" />
         </section>
 
         <section aria-labelledby="per-user-heading" class="space-y-4">
@@ -1017,146 +534,10 @@ function statusLabel(status: ReconciliationStatus): string {
                 </p>
             </div>
 
-            <div v-if="rows.length" class="hidden overflow-x-auto md:block">
-                <table class="w-full min-w-3xl text-sm">
-                    <thead
-                        class="border-b border-muted text-left text-xs text-muted"
-                    >
-                        <tr>
-                            <th scope="col" class="py-2 pr-4 font-medium">
-                                {{ $t('UTC day') }}
-                            </th>
-                            <th scope="col" class="py-2 pr-4 font-medium">
-                                {{ $t('User') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Generations') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Credit Spend') }}
-                            </th>
-                            <th
-                                scope="col"
-                                class="py-2 pr-4 text-right font-medium"
-                            >
-                                {{ $t('Provider Cost') }}
-                            </th>
-                            <th scope="col" class="py-2 text-right font-medium">
-                                {{ $t('Profit') }}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-muted">
-                        <tr
-                            v-for="row in rows"
-                            :key="`${row.date}-${row.user.id}`"
-                        >
-                            <th
-                                scope="row"
-                                class="py-3 pr-4 text-left font-medium whitespace-nowrap"
-                            >
-                                {{ formatDate(row.date) }}
-                            </th>
-                            <td class="py-3 pr-4">
-                                <span
-                                    class="block font-medium text-highlighted"
-                                    >{{ row.user.name }}</span
-                                >
-                                <span class="block text-xs text-muted">{{
-                                    row.user.email
-                                }}</span>
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatNumber(row.generation_count) }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatAmount(row.credit_spend) }}
-                            </td>
-                            <td class="py-3 pr-4 text-right tabular-nums">
-                                {{ formatAmount(row.provider_cost) }}
-                            </td>
-                            <td
-                                class="py-3 text-right tabular-nums"
-                                :class="
-                                    row.profit.startsWith('-')
-                                        ? 'text-error'
-                                        : ''
-                                "
-                            >
-                                {{ formatAmount(row.profit) }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <FinancialReportUserTable :rows="rows" />
+            <FinancialReportUserCards :rows="rows" />
             <div
-                v-if="rows.length"
-                class="divide-y divide-muted border-y border-muted md:hidden"
-            >
-                <article
-                    v-for="row in rows"
-                    :key="`${row.date}-${row.user.id}`"
-                    class="space-y-3 py-5"
-                >
-                    <div>
-                        <h3 class="font-medium text-highlighted">
-                            {{ row.user.name }}
-                        </h3>
-                        <p class="text-xs text-muted">
-                            {{ formatDate(row.date) }} · {{ row.user.email }}
-                        </p>
-                    </div>
-                    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Successful Generations') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatNumber(row.generation_count) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Credit Spend') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatAmount(row.credit_spend) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Provider Cost') }}
-                            </dt>
-                            <dd class="mt-1 tabular-nums">
-                                {{ formatAmount(row.provider_cost) }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted">
-                                {{ $t('Profit') }}
-                            </dt>
-                            <dd
-                                class="mt-1 tabular-nums"
-                                :class="
-                                    row.profit.startsWith('-')
-                                        ? 'text-error'
-                                        : ''
-                                "
-                            >
-                                {{ formatAmount(row.profit) }}
-                            </dd>
-                        </div>
-                    </dl>
-                </article>
-            </div>
-            <div
-                v-else
+                v-if="!rows.length"
                 class="grid justify-items-center gap-3 border-y border-muted px-6 py-10 text-center"
             >
                 <UIcon name="i-lucide-receipt-text" class="size-6 text-muted" />

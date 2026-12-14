@@ -10,6 +10,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * @phpstan-type UsageDayInput array{date: string, generations: mixed, input_text_tokens: mixed, input_image_tokens: mixed, output_tokens: mixed, reasoning_tokens: mixed, cost_usd: string}
+ * @phpstan-type UsageTotalsInput array{generations: mixed, input_text_tokens: mixed, input_image_tokens: mixed, output_tokens: mixed, reasoning_tokens: mixed, cost_usd: string}
+ * @phpstan-type UsageReportInput array{object: 'usage', start_date: string, end_date: string, data: array<int, UsageDayInput>, total: UsageTotalsInput}
+ * @phpstan-type UsageDay array{date: string, generations: int, input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, cost_usd: string}
+ * @phpstan-type UsageTotals array{generations: int, input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, cost_usd: string}
+ * @phpstan-type UsageReport array{object: 'usage', start_date: string, end_date: string, data: list<UsageDay>, total: UsageTotals}
+ */
 class UsageReportRepository
 {
     private const array COUNT_KEYS = [
@@ -22,13 +30,13 @@ class UsageReportRepository
 
     public function __construct(private readonly PixelforgeClient $client) {}
 
-    /** @return array<string, mixed> */
+    /** @return UsageReport */
     public function forRange(string $startDate, string $endDate): array
     {
         try {
-            /** @var array<string, mixed> $payload */
+            /** @var UsageReport $payload */
             $payload = Cache::remember(
-                'pixelforge:usage:'.config('app.env').':'.$startDate.':'.$endDate,
+                'pixelforge:usage:'.ProviderEnvironment::fingerprint().':'.$startDate.':'.$endDate,
                 (int) config('pixelforge.usage_cache_seconds'),
                 fn (): array => $this->fetch($startDate, $endDate),
             );
@@ -39,7 +47,7 @@ class UsageReportRepository
         }
     }
 
-    /** @return array<string, mixed> */
+    /** @return UsageReport */
     private function fetch(string $startDate, string $endDate): array
     {
         $payload = $this->client->usage($startDate, $endDate)->throw()->json();
@@ -49,8 +57,10 @@ class UsageReportRepository
         }
 
         Validator::make($payload, $this->rules($startDate, $endDate))->validate();
+        /** @var UsageReportInput $payload */
         $this->validateDailyRowsAndTotals($payload, $startDate, $endDate);
 
+        /** @var UsageReport $payload */
         return $payload;
     }
 
@@ -76,7 +86,7 @@ class UsageReportRepository
         return $rules;
     }
 
-    /** @param array<string, mixed> $payload */
+    /** @param UsageReportInput $payload */
     private function validateDailyRowsAndTotals(array $payload, string $startDate, string $endDate): void
     {
         $start = CarbonImmutable::parse($startDate, 'UTC');

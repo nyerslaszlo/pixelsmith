@@ -9,6 +9,7 @@ use App\Jobs\SubmitGeneration as SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\Generation;
 use App\Models\User;
+use App\Pixelforge\ProviderEnvironment;
 use App\Pricing\GenerationInput;
 use App\Pricing\GenerationQuote;
 use App\Pricing\QuoteConfirmationRepository;
@@ -136,6 +137,7 @@ class SubmitGeneration
             'user_id' => $user->id,
             'retry_of_generation_id' => $retryOf?->id,
             'submission_uuid' => $submissionUuid,
+            'provider_fingerprint' => ProviderEnvironment::fingerprint(),
             'prompt' => $input->prompt,
             'size' => $input->size,
             'quality' => $input->quality,

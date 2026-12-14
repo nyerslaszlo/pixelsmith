@@ -4,9 +4,28 @@ namespace App\Generations;
 
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
+use App\Pixelforge\ProviderEnvironment;
+use App\Pixelforge\UsageReportRepository;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 
+/**
+ * @phpstan-import-type UsageDay from UsageReportRepository
+ * @phpstan-import-type UsageTotals from UsageReportRepository
+ * @phpstan-import-type UsageReport from UsageReportRepository
+ *
+ * @phpstan-type TokenTotals array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int}
+ * @phpstan-type LocalTotals array{generation_count: int, credit_spend: string, provider_cost: string, profit: string}
+ * @phpstan-type LocalRange array{generation_count: int, credit_spend: string, provider_cost: string, profit: string, tokens: TokenTotals, tokens_complete: bool}
+ * @phpstan-type DailyReconciliation array{status: 'match'|'mismatch'|'unavailable', generation_count_difference: int|null, provider_cost_difference: string|null, token_differences: TokenTotals|null, tokens_status: 'available'|'incomplete'|'unavailable'}
+ * @phpstan-type DailyFinancialRow array{date: string, generation_count: int, credit_spend: string, provider_cost: string, profit: string, tokens: TokenTotals, tokens_complete: bool, discrepancy_count: int, provider: UsageDay|null, reconciliation: DailyReconciliation}
+ * @phpstan-type FinancialRow array{date: string, user: array{id: int, name: string, email: string}, generation_count: int, credit_spend: string, provider_cost: string, profit: string}
+ * @phpstan-type FinancialDiscrepancy array{generation_uuid: string, user: array{id: int, name: string}, date: string|null, type: string, message: string}
+ * @phpstan-type Attribution array{fingerprint: string, included_generation_count: int, excluded_generation_count: int, different_fingerprint_count: int, legacy_generation_count: int}
+ * @phpstan-type RangeDifference array{generation_count: int, provider_cost: string, tokens: TokenTotals, tokens_status: 'available'|'incomplete'}
+ * @phpstan-type RangeReconciliation array{status: 'match'|'mismatch'|'unavailable', local: LocalRange, provider_total: UsageTotals|null, provider_daily_total: UsageTotals|null, provider_total_difference: RangeDifference|null, provider_daily_difference: RangeDifference|null}
+ * @phpstan-type FinancialReportResult array{attribution: Attribution, rows: list<FinancialRow>, totals: LocalTotals, daily: list<DailyFinancialRow>, reconciliation: RangeReconciliation, discrepancies: list<FinancialDiscrepancy>}
+ */
 class FinancialReport
 {
     private const array TOKEN_KEYS = [
@@ -19,8 +38,8 @@ class FinancialReport
     private const string ZERO = '0.000000000';
 
     /**
-     * @param  array<string, mixed>|null  $usage
-     * @return array<string, mixed>
+     * @param  UsageReport|null  $usage
+     * @return FinancialReportResult
      */
     public function build(string $startDate, string $endDate, ?int $userId, ?array $usage): array
     {
@@ -29,7 +48,7 @@ class FinancialReport
         $generations = Generation::query()
             ->select([
                 'id', 'uuid', 'user_id', 'status', 'usage', 'actual_user_charge',
-                'actual_provider_cost', 'provider_completed_at', 'completed_at',
+                'actual_provider_cost', 'provider_completed_at', 'completed_at', 'provider_fingerprint',
             ])
             ->with(['user:id,name,email'])
             ->where('status', GenerationStatus::Succeeded)
@@ -46,17 +65,50 @@ class FinancialReport
             ->orderBy('id')
             ->get();
 
+        /** @var array<string, DailyFinancialRow> $daily */
         $daily = [];
         for ($date = $rangeStart; $date->lessThanOrEqualTo($rangeEnd); $date = $date->addDay()) {
             $daily[$date->toDateString()] = $this->emptyLocalDay($date->toDateString());
         }
 
+        /** @var array<string, FinancialRow> $rows */
         $rows = [];
+        /** @var list<FinancialDiscrepancy> $discrepancies */
         $discrepancies = [];
+        $currentFingerprint = ProviderEnvironment::fingerprint();
+        /** @var Attribution $attribution */
+        $attribution = [
+            'fingerprint' => $currentFingerprint,
+            'included_generation_count' => 0,
+            'excluded_generation_count' => 0,
+            'different_fingerprint_count' => 0,
+            'legacy_generation_count' => 0,
+        ];
 
         foreach ($generations as $generation) {
             $completedAt = $generation->provider_completed_at ?? $generation->completed_at;
+            $date = $completedAt?->utc()->toDateString();
             $matchesUser = $userId === null || $generation->user_id === $userId;
+            $hasCurrentFingerprint = $generation->provider_fingerprint === $currentFingerprint;
+
+            if ($hasCurrentFingerprint) {
+                $attribution['included_generation_count']++;
+            } else {
+                $attribution['excluded_generation_count']++;
+                $legacyAttribution = $generation->provider_fingerprint === null;
+                $attribution[$legacyAttribution ? 'legacy_generation_count' : 'different_fingerprint_count']++;
+
+                if ($matchesUser) {
+                    $discrepancies[] = $this->discrepancy(
+                        $generation,
+                        $legacyAttribution ? 'missing_provider_fingerprint' : 'provider_fingerprint_mismatch',
+                        $date,
+                        $legacyAttribution
+                            ? 'This legacy Generation has no provider environment fingerprint. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.'
+                            : 'This Generation belongs to a different Pixelforge API key or base URL. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.',
+                    );
+                }
+            }
 
             if ($completedAt === null) {
                 if ($matchesUser) {
@@ -70,8 +122,6 @@ class FinancialReport
 
                 continue;
             }
-
-            $date = $completedAt->utc()->toDateString();
 
             if (! isset($daily[$date])) {
                 continue;
@@ -88,7 +138,8 @@ class FinancialReport
                         'The legacy local completion timestamp was used because the provider completion timestamp is missing.',
                     );
                 }
-            } elseif ($generation->completed_at !== null && ! $generation->provider_completed_at->equalTo($generation->completed_at)) {
+            } elseif ($generation->completed_at !== null
+                && $generation->provider_completed_at->utc()->toDateString() !== $generation->completed_at->utc()->toDateString()) {
                 $daily[$date]['discrepancy_count']++;
 
                 if ($matchesUser) {
@@ -116,27 +167,33 @@ class FinancialReport
                 continue;
             }
 
-            $day = &$daily[$date];
-            $day['generation_count']++;
-            $day['credit_spend'] = $this->add($day['credit_spend'], $generation->actual_user_charge);
-            $day['provider_cost'] = $this->add($day['provider_cost'], $generation->actual_provider_cost);
-
-            if ($generation->usage === null) {
-                $day['tokens_complete'] = false;
-                $day['discrepancy_count']++;
-
-                if ($matchesUser) {
-                    $discrepancies[] = $this->discrepancy(
-                        $generation,
-                        'missing_usage',
-                        $date,
-                        'Token usage is unavailable; financial totals still include this Generation, but local token reconciliation is incomplete.',
-                    );
-                }
+            if (! $hasCurrentFingerprint) {
+                $daily[$date]['discrepancy_count']++;
             } else {
-                foreach (self::TOKEN_KEYS as $key) {
-                    $day['tokens'][$key] += (int) $generation->usage[$key];
+                $day = &$daily[$date];
+                $day['generation_count']++;
+                $day['credit_spend'] = $this->add($day['credit_spend'], $generation->actual_user_charge);
+                $day['provider_cost'] = $this->add($day['provider_cost'], $generation->actual_provider_cost);
+
+                if ($generation->usage === null) {
+                    $day['tokens_complete'] = false;
+                    $day['discrepancy_count']++;
+
+                    if ($matchesUser) {
+                        $discrepancies[] = $this->discrepancy(
+                            $generation,
+                            'missing_usage',
+                            $date,
+                            'Token usage is unavailable; financial totals still include this Generation, but local token reconciliation is incomplete.',
+                        );
+                    }
+                } else {
+                    foreach (self::TOKEN_KEYS as $key) {
+                        $day['tokens'][$key] += (int) $generation->usage[$key];
+                    }
                 }
+
+                unset($day);
             }
 
             if ($matchesUser) {
@@ -162,7 +219,6 @@ class FinancialReport
                 $rows[$key]['provider_cost'] = $this->add($rows[$key]['provider_cost'], $generation->actual_provider_cost);
             }
 
-            unset($day);
         }
 
         foreach ($daily as &$day) {
@@ -180,6 +236,7 @@ class FinancialReport
         unset($row);
 
         $localRange = $this->summarizeLocalDays($daily);
+        /** @var array<string, UsageDay> $providerDays */
         $providerDays = [];
         $providerDailyTotal = null;
 
@@ -201,6 +258,7 @@ class FinancialReport
         unset($day);
 
         return [
+            'attribution' => $attribution,
             'rows' => $rows,
             'totals' => $this->summarizeRows($rows),
             'daily' => array_values($daily),
@@ -228,7 +286,7 @@ class FinancialReport
         ];
     }
 
-    /** @return array<string, mixed> */
+    /** @return DailyFinancialRow */
     private function emptyLocalDay(string $date): array
     {
         return [
@@ -240,10 +298,12 @@ class FinancialReport
             'tokens' => array_fill_keys(self::TOKEN_KEYS, 0),
             'tokens_complete' => true,
             'discrepancy_count' => 0,
+            'provider' => null,
+            'reconciliation' => $this->unavailableDailyReconciliation(),
         ];
     }
 
-    /** @return array<string, mixed> */
+    /** @return FinancialDiscrepancy */
     private function discrepancy(Generation $generation, string $type, ?string $date, string $message): array
     {
         return [
@@ -259,9 +319,9 @@ class FinancialReport
     }
 
     /**
-     * @param  array<string, mixed>  $day
-     * @param  array<string, mixed>  $providerDay
-     * @return array<string, mixed>
+     * @param  DailyFinancialRow  $day
+     * @param  UsageDay  $providerDay
+     * @return DailyReconciliation
      */
     private function reconcileDay(array $day, array $providerDay): array
     {
@@ -286,7 +346,7 @@ class FinancialReport
         ];
     }
 
-    /** @return array<string, mixed> */
+    /** @return DailyReconciliation */
     private function unavailableDailyReconciliation(): array
     {
         return [
@@ -299,8 +359,8 @@ class FinancialReport
     }
 
     /**
-     * @param  array<string, array<string, mixed>>  $daily
-     * @return array<string, mixed>
+     * @param  array<string, DailyFinancialRow>  $daily
+     * @return LocalRange
      */
     private function summarizeLocalDays(array $daily): array
     {
@@ -330,8 +390,8 @@ class FinancialReport
     }
 
     /**
-     * @param  list<array<string, mixed>>  $rows
-     * @return array<string, int|string>
+     * @param  list<FinancialRow>  $rows
+     * @return LocalTotals
      */
     private function summarizeRows(array $rows): array
     {
@@ -354,8 +414,8 @@ class FinancialReport
     }
 
     /**
-     * @param  list<array<string, mixed>>  $days
-     * @return array<string, mixed>
+     * @param  list<UsageDay>  $days
+     * @return UsageTotals
      */
     private function summarizeProviderDays(array $days): array
     {
@@ -381,8 +441,8 @@ class FinancialReport
     }
 
     /**
-     * @param  array<string, mixed>  $local
-     * @param  array<string, mixed>  $provider
+     * @param  LocalRange  $local
+     * @param  UsageTotals  $provider
      */
     private function reconciliationStatus(array $local, array $provider): bool
     {
@@ -403,9 +463,9 @@ class FinancialReport
     }
 
     /**
-     * @param  array<string, mixed>  $local
-     * @param  array<string, mixed>  $provider
-     * @return array<string, mixed>
+     * @param  LocalRange  $local
+     * @param  UsageTotals  $provider
+     * @return RangeDifference
      */
     private function rangeDifference(array $local, array $provider): array
     {

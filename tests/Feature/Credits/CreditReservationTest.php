@@ -134,9 +134,9 @@ test('quotes expose exact maximum affordability without changing credits or crea
             'affordable' => $affordable,
         ]);
 
-    expect(Generation::query()->count())->toBe(0)
-        ->and(CreditEntry::query()->count())->toBe(1)
-        ->and(CreditReservation::query()->count())->toBe(0);
+    expect(Generation::query()->count())->toBe(0);
+    expect(CreditEntry::query()->count())->toBe(1);
+    expect(CreditReservation::query()->count())->toBe(0);
     Http::assertSentCount(1);
 })->with([
     'exact maximum' => ['0.467343750', true],
@@ -144,6 +144,7 @@ test('quotes expose exact maximum affordability without changing credits or crea
 ]);
 
 test('an exactly affordable submission atomically creates its generation and maximum reservation', function () {
+    config()->set('pixelforge.api_key', 'reservation-fingerprint-key');
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
@@ -157,6 +158,8 @@ test('an exactly affordable submission atomically creates its generation and max
     actingAs($user)->post(route('generations.store'), $input)->assertRedirect();
 
     $generation = Generation::query()->sole();
+    expect($generation->provider_fingerprint)->toMatch('/^[a-f0-9]{64}$/');
+    expect($generation->provider_fingerprint)->not->toContain('reservation-fingerprint-key');
     $this->assertDatabaseHas('credit_reservations', [
         'generation_id' => $generation->id,
         'user_id' => $user->id,
@@ -209,8 +212,8 @@ test('submission one nanodollar short rejects safely before persistence dispatch
         ->assertRedirect(route('generations.create'))
         ->assertSessionHasErrors('submission');
 
-    expect(Generation::query()->count())->toBe(0)
-        ->and(BackgroundJob::query()->count())->toBe(0);
+    expect(Generation::query()->count())->toBe(0);
+    expect(BackgroundJob::query()->count())->toBe(0);
     $this->assertDatabaseCount('credit_reservations', 0);
     Queue::assertNothingPushed();
     Http::assertSentCount(1);
@@ -232,12 +235,12 @@ test('success settles actual charge once and releases the unused hold across dup
     postReservationWebhook($this, reservationGenerationEvent($generation, 'processing', 'evt_reservation_late_processing'))->assertOk();
 
     $reservation = CreditReservation::query()->whereBelongsTo($generation)->sole();
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Succeeded)
-        ->and($generation->actual_user_charge)->toBe('0.381887500')
-        ->and($reservation->state->value)->toBe('settled')
-        ->and($reservation->actual_amount)->toBe('0.381887500')
-        ->and($reservation->settled_at)->not->toBeNull()
-        ->and($reservation->released_at)->not->toBeNull();
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Succeeded);
+    expect($generation->actual_user_charge)->toBe('0.381887500');
+    expect($reservation->state->value)->toBe('settled');
+    expect($reservation->actual_amount)->toBe('0.381887500');
+    expect($reservation->settled_at)->not->toBeNull();
+    expect($reservation->released_at)->not->toBeNull();
     expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
     $this->assertDatabaseHas('credit_entries', [
         'generation_id' => $generation->id,
@@ -251,7 +254,7 @@ test('success settles actual charge once and releases the unused hold across dup
     );
 });
 
-test('terminal conflict recovery never repeats the original settlement', function () {
+test('an authoritative success to failure correction appends one charge reversal and restores available credits', function () {
     config()->set('pixelforge.api_key', 'test-key');
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
     Http::preventStrayRequests();
@@ -273,10 +276,83 @@ test('terminal conflict recovery never repeats the original settlement', functio
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
+    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
+    );
+    postReservationWebhook($this, reservationGenerationEvent($generation, 'failed', 'evt_conflict_duplicate_failure'))->assertOk();
 
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed)
-        ->and(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('settled')
-        ->and(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed);
+    expect($generation->actual_user_charge)->toBe('0.000000000');
+    $reservation = CreditReservation::query()->whereBelongsTo($generation)->sole();
+    expect($reservation->state->value)->toBe('released');
+    expect($reservation->actual_amount)->toBe('0.000000000');
+    expect($reservation->settled_at)->toBeNull();
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::ChargeReversal)->count())->toBe(1);
+    $this->assertDatabaseHas('credit_entries', [
+        'generation_id' => $generation->id,
+        'kind' => 'charge',
+        'amount' => '-0.381887500',
+    ]);
+    $this->assertDatabaseHas('credit_entries', [
+        'generation_id' => $generation->id,
+        'kind' => 'charge_reversal',
+        'amount' => '0.381887500',
+    ]);
+    actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('creditBalance.charged', '0.000000000')
+        ->where('creditBalance.reserved', '0.000000000')
+        ->where('creditBalance.available', '1.000000000')
+    );
+});
+
+test('an authoritative failure to success correction appends one actual charge and settles the released reservation', function () {
+    config()->set('pixelforge.api_key', 'test-key');
+    config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
+    ]);
+    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
+    $user = User::factory()->create();
+    $generation = reserveThroughHttp($user);
+    postReservationWebhook($this, reservationGenerationEvent($generation, 'failed', 'evt_conflict_original_failure'))->assertOk();
+    $conflict = reservationGenerationEvent($generation, 'succeeded', 'evt_conflict_authoritative_success');
+    postReservationWebhook($this, $conflict)->assertOk();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/generations/'.$conflict['data']['object']['id'] => Http::response($conflict['data']['object']),
+    ]);
+    $reconciliation = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
+
+    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
+    );
+    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+        app(PixelforgeClient::class),
+        app(MergeProviderGeneration::class),
+    );
+    postReservationWebhook($this, reservationGenerationEvent($generation, 'succeeded', 'evt_conflict_duplicate_success'))->assertOk();
+
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Succeeded);
+    expect($generation->actual_user_charge)->toBe('0.381887500');
+    $reservation = CreditReservation::query()->whereBelongsTo($generation)->sole();
+    expect($reservation->state->value)->toBe('settled');
+    expect($reservation->actual_amount)->toBe('0.381887500');
+    expect($reservation->settled_at)->not->toBeNull();
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::ChargeReversal)->count())->toBe(0);
+    $this->assertDatabaseHas('credit_entries', [
+        'generation_id' => $generation->id,
+        'kind' => 'charge',
+        'amount' => '-0.381887500',
+    ]);
+    actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('creditBalance.charged', '0.381887500')
+        ->where('creditBalance.reserved', '0.000000000')
+        ->where('creditBalance.available', '0.618112500')
+    );
 });
 
 test('failure releases the full reservation and leaves a zero charge without a charge entry', function () {
@@ -294,13 +370,13 @@ test('failure releases the full reservation and leaves a zero charge without a c
     postReservationWebhook($this, reservationGenerationEvent($generation, 'failed', 'evt_reservation_failure_different_id'))->assertOk();
 
     $reservation = CreditReservation::query()->whereBelongsTo($generation)->sole();
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed)
-        ->and($generation->actual_user_charge)->toBe('0.000000000')
-        ->and($reservation->state->value)->toBe('released')
-        ->and($reservation->actual_amount)->toBe('0.000000000')
-        ->and($reservation->settled_at)->toBeNull()
-        ->and($reservation->released_at)->not->toBeNull()
-        ->and(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(0);
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed);
+    expect($generation->actual_user_charge)->toBe('0.000000000');
+    expect($reservation->state->value)->toBe('released');
+    expect($reservation->actual_amount)->toBe('0.000000000');
+    expect($reservation->settled_at)->toBeNull();
+    expect($reservation->released_at)->not->toBeNull();
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(0);
     actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('creditBalance.charged', '0.000000000')
         ->where('creditBalance.reserved', '0.000000000')
@@ -329,9 +405,9 @@ test('an insufficient user can purchase the exact requirement and recover with a
 
     actingAs($user)->post(route('generations.store'), $confirmation)->assertRedirect();
 
-    expect(Generation::query()->count())->toBe(1)
-        ->and(CreditReservation::query()->count())->toBe(1)
-        ->and(app(CreditBalanceService::class)->forUser($user)->available)->toBe('0.000000000');
+    expect(Generation::query()->count())->toBe(1);
+    expect(CreditReservation::query()->count())->toBe(1);
+    expect(app(CreditBalanceService::class)->forUser($user)->available)->toBe('0.000000000');
 });
 
 test('a permanent submission failure releases its hold through the queued job boundary', function () {
@@ -352,9 +428,9 @@ test('a permanent submission failure releases its hold through the queued job bo
         app(MergeProviderGeneration::class),
     );
 
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed)
-        ->and($generation->actual_user_charge)->toBe('0.000000000')
-        ->and(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('released');
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Failed);
+    expect($generation->actual_user_charge)->toBe('0.000000000');
+    expect(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('released');
     actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('creditBalance.charged', '0.000000000')
         ->where('creditBalance.reserved', '0.000000000')
@@ -380,8 +456,8 @@ test('ambiguous submission recovery keeps its hold until reconciliation reaches 
         app(MergeProviderGeneration::class),
     );
 
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Queued)
-        ->and(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('active');
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Queued);
+    expect(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('active');
 
     $provider = reservationGenerationEvent($generation, 'succeeded', 'evt_ambiguous_recovery')['data']['object'];
     Http::fake([
@@ -397,9 +473,9 @@ test('ambiguous submission recovery keeps its hold until reconciliation reaches 
         app(MergeProviderGeneration::class),
     );
 
-    expect($generation->refresh()->status)->toBe(GenerationStatus::Succeeded)
-        ->and(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('settled')
-        ->and(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
+    expect($generation->refresh()->status)->toBe(GenerationStatus::Succeeded);
+    expect(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('settled');
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(1);
 });
 
 test('stalled processing keeps the reservation active during reconciliation', function () {
@@ -429,9 +505,9 @@ test('stalled processing keeps the reservation active during reconciliation', fu
         app(MergeProviderGeneration::class),
     );
 
-    expect($generation->refresh()->stalled)->toBeTrue()
-        ->and(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('active')
-        ->and(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(0);
+    expect($generation->refresh()->stalled)->toBeTrue();
+    expect(CreditReservation::query()->whereBelongsTo($generation)->sole()->state->value)->toBe('active');
+    expect(CreditEntry::query()->where('kind', CreditEntryKind::Charge)->count())->toBe(0);
 });
 
 test('a confirmed retry uses a fresh quote and reservation without changing the released original', function () {
@@ -454,10 +530,10 @@ test('a confirmed retry uses a fresh quote and reservation without changing the 
         ->assertRedirect();
 
     $retry = Generation::query()->whereKeyNot($original->id)->sole();
-    expect($retry->retry_of_generation_id)->toBe($original->id)
-        ->and(CreditReservation::query()->whereBelongsTo($retry)->sole()->state->value)->toBe('active')
-        ->and($original->fresh()->toArray())->toEqual($originalBefore)
-        ->and(CreditReservation::query()->whereBelongsTo($original)->sole()->toArray())->toEqual($originalReservationBefore);
+    expect($retry->retry_of_generation_id)->toBe($original->id);
+    expect(CreditReservation::query()->whereBelongsTo($retry)->sole()->state->value)->toBe('active');
+    expect($original->fresh()->toArray())->toEqual($originalBefore);
+    expect(CreditReservation::query()->whereBelongsTo($original)->sole()->toArray())->toEqual($originalReservationBefore);
     actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('creditBalance.reserved', '0.467343750')
         ->where('creditBalance.available', '0.532656250')
@@ -503,12 +579,12 @@ test('concurrent submissions serialize on the user balance and cannot collective
         $results = Concurrency::driver('process')->run($tasks, timeout: 20);
         sort($results);
 
-        expect($results)->toBe([false, true])
-            ->and(Generation::query()->where('user_id', $userId)->count())->toBe(1)
-            ->and(CreditReservation::query()->where('user_id', $userId)->count())->toBe(1);
+        expect($results)->toBe([false, true]);
+        expect(Generation::query()->where('user_id', $userId)->count())->toBe(1);
+        expect(CreditReservation::query()->where('user_id', $userId)->count())->toBe(1);
         $balance = app(CreditBalanceService::class)->forUser($user->fresh());
-        expect($balance->reserved)->toBe('0.467343750')
-            ->and($balance->available)->toBe('0.000000000');
+        expect($balance->reserved)->toBe('0.467343750');
+        expect($balance->available)->toBe('0.000000000');
     } finally {
         cleanupReservationRace($userId);
         DB::connection()->beginTransaction();
@@ -561,12 +637,12 @@ test('a purchase and submission racing for the same balance never overspend eith
         $balance = app(CreditBalanceService::class)->forUser($user->fresh());
         $generationCount = Generation::query()->where('user_id', $userId)->count();
 
-        expect($results[0])->toBe('purchased')
-            ->and($results[1])->toBeIn(['submitted', 'rejected'])
-            ->and($generationCount)->toBe($results[1] === 'submitted' ? 1 : 0)
-            ->and($balance->purchased)->toBe('0.467343750')
-            ->and($balance->reserved)->toBe($results[1] === 'submitted' ? '0.467343750' : '0.000000000')
-            ->and($balance->available)->toBe($results[1] === 'submitted' ? '0.000000000' : '0.467343750');
+        expect($results[0])->toBe('purchased');
+        expect($results[1])->toBeIn(['submitted', 'rejected']);
+        expect($generationCount)->toBe($results[1] === 'submitted' ? 1 : 0);
+        expect($balance->purchased)->toBe('0.467343750');
+        expect($balance->reserved)->toBe($results[1] === 'submitted' ? '0.467343750' : '0.000000000');
+        expect($balance->available)->toBe($results[1] === 'submitted' ? '0.000000000' : '0.467343750');
     } finally {
         cleanupReservationRace($userId);
         DB::connection()->beginTransaction();

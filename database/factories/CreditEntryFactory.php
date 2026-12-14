@@ -36,4 +36,15 @@ class CreditEntryFactory extends Factory
             'idempotency_uuid' => null,
         ]);
     }
+
+    public function chargeReversal(Generation $generation, string $amount = '0.010000000'): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'user_id' => $generation->user_id,
+            'generation_id' => $generation->id,
+            'kind' => CreditEntryKind::ChargeReversal,
+            'amount' => $amount,
+            'idempotency_uuid' => null,
+        ]);
+    }
 }

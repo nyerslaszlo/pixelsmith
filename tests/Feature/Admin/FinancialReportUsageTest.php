@@ -125,7 +125,7 @@ test('malformed usage contracts make reconciliation unavailable without replacin
     'provider total tokens disagree with daily sum' => ['total.output_tokens', 31],
 ]);
 
-test('usage responses are briefly cached by environment and inclusive date range without credential-specific keys', function () {
+test('usage responses are briefly cached by environment fingerprint and inclusive date range without exposing credentials', function () {
     config()->set('pixelforge.api_key', 'first-test-key');
     Http::preventStrayRequests();
     Http::fake([
@@ -147,7 +147,7 @@ test('usage responses are briefly cached by environment and inclusive date range
 
     Http::assertSentCount(2);
     expect(RateLimiter::attempts('pixelforge:authenticated'))->toBe(2);
-    expect(Cache::has('pixelforge:usage:another-environment:2026-11-01:2026-11-01'))->toBeTrue();
+    expect(Cache::has('pixelforge:usage:'.hash('sha256', "https://pixelforge.promptedit.dev/v1\nrotated-test-key").':2026-11-01:2026-11-01'))->toBeTrue();
 });
 
 test('the inclusive ninety-two day provider boundary is accepted', function () {
