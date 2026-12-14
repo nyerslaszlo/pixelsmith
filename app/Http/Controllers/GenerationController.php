@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Credits\CreditBalanceService;
 use App\Generations\GenerationFormOptions;
 use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
@@ -19,7 +20,7 @@ class GenerationController extends Controller
     {
         $generations = Generation::query()
             ->whereBelongsTo($request->user())
-            ->with(['latestBackgroundJob', 'retryOf'])
+            ->with(['latestBackgroundJob', 'retryOf', 'creditReservation'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(15)
@@ -33,7 +34,7 @@ class GenerationController extends Controller
     public function show(Request $request, Generation $generation): Response
     {
         abort_unless($request->user()->can('view', $generation), 404);
-        $generation->load(['latestBackgroundJob', 'retryOf']);
+        $generation->load(['latestBackgroundJob', 'retryOf', 'creditReservation']);
 
         if ($request->user()->can('viewDiagnostics', $generation)) {
             $generation->load([
@@ -48,9 +49,13 @@ class GenerationController extends Controller
         ]);
     }
 
-    public function create(GenerationFormOptions $options): Response
+    public function create(Request $request, GenerationFormOptions $options, CreditBalanceService $creditBalances): Response
     {
-        return Inertia::render('Generate', $options->toArray());
+        return Inertia::render('Generate', [
+            ...$options->toArray(),
+            'creditBalance' => $creditBalances->forUser($request->user())->toArray(),
+            'creditPack' => $creditBalances->pack(),
+        ]);
     }
 
     public function store(StoreGenerationRequest $request, SubmitGeneration $submit): RedirectResponse

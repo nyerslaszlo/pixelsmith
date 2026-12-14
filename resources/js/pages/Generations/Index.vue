@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { displayDecimal, formatDate } from '@/lib/format';
+import { generationCharge } from '@/composables/useGenerationCharge';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { create, index, show } from '@/routes/generations';
 import type { PaginatedGenerations } from '@/types';
@@ -127,12 +128,15 @@ defineOptions({
                     <div>
                         <p class="history-charge-label">
                             {{
-                                generation.status === 'succeeded' &&
-                                generation.actual_user_charge !== null
-                                    ? $t('Actual charge')
-                                    : generation.status === 'failed'
-                                      ? $t('Charge')
-                                      : $t('Estimated charge')
+                                generation.status === 'failed'
+                                    ? $t('Charge')
+                                    : generationCharge(generation).kind ===
+                                        'actual'
+                                      ? $t('Actual charge')
+                                      : generationCharge(generation).kind ===
+                                          'reservation'
+                                        ? $t('Reserved maximum')
+                                        : $t('Estimated charge')
                             }}
                         </p>
                         <p
@@ -145,12 +149,23 @@ defineOptions({
                             <p class="history-amount">
                                 <template
                                     v-if="
-                                        generation.status === 'succeeded' &&
-                                        generation.actual_user_charge !== null
+                                        generationCharge(generation).kind ===
+                                        'actual'
                                     "
                                     >${{
                                         displayDecimal(
-                                            generation.actual_user_charge,
+                                            generationCharge(generation).amount,
+                                        )
+                                    }}</template
+                                >
+                                <template
+                                    v-else-if="
+                                        generationCharge(generation).kind ===
+                                        'reservation'
+                                    "
+                                    >${{
+                                        displayDecimal(
+                                            generationCharge(generation).amount,
                                         )
                                     }}</template
                                 >
@@ -171,11 +186,17 @@ defineOptions({
                             </p>
                             <p class="history-note">
                                 {{
-                                    generation.status === 'succeeded'
+                                    generationCharge(generation).kind ===
+                                    'actual'
                                         ? $t('Based on actual token usage.')
-                                        : $t(
-                                              'Final charge depends on actual token usage.',
-                                          )
+                                        : generationCharge(generation).kind ===
+                                            'reservation'
+                                          ? $t(
+                                                'Held until the final result; unused credits are released.',
+                                            )
+                                          : $t(
+                                                'Final charge depends on actual token usage.',
+                                            )
                                 }}
                             </p>
                         </template>

@@ -2,12 +2,14 @@
 
 namespace App\Generations;
 
+use App\Credits\CreditBalanceService;
 use App\Enums\BackgroundJobType;
 use App\Events\GenerationUpdated;
 use App\Jobs\SubmitGeneration as SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\Generation;
 use App\Models\User;
+use App\Pixelforge\ProviderEnvironment;
 use App\Pricing\GenerationInput;
 use App\Pricing\GenerationQuote;
 use App\Pricing\QuoteConfirmationRepository;
@@ -20,6 +22,7 @@ class SubmitGeneration
 {
     public function __construct(
         private QuoteConfirmationRepository $quotes,
+        private CreditBalanceService $creditBalances,
     ) {}
 
     public function handle(User $user, GenerationInput $input, string $submissionUuid, string $quoteToken, ?Generation $retryOf = null): Generation
@@ -47,6 +50,7 @@ class SubmitGeneration
             $this->ensureWithinGenerationLimits($user);
 
             $generation = $this->create($user, $input, $submissionUuid, $quote, $retryOf);
+            $this->creditBalances->reserve($user, $generation, $generation->maximum_user_charge);
             $backgroundJob = $generation->backgroundJobs()->create([
                 'user_id' => $user->id,
                 'type' => BackgroundJobType::Submission,
@@ -133,6 +137,7 @@ class SubmitGeneration
             'user_id' => $user->id,
             'retry_of_generation_id' => $retryOf?->id,
             'submission_uuid' => $submissionUuid,
+            'provider_fingerprint' => ProviderEnvironment::fingerprint(),
             'prompt' => $input->prompt,
             'size' => $input->size,
             'quality' => $input->quality,

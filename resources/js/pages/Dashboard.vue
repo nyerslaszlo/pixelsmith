@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
+import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { displayDecimal, formatDate } from '@/lib/format';
+import { generationCharge } from '@/composables/useGenerationCharge';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { dashboard } from '@/routes';
 import { create, index, show } from '@/routes/generations';
-import type { Generation } from '@/types';
+import type { CreditBalance, CreditPack, Generation } from '@/types';
 
 const props = defineProps<{
     recentGenerations: Generation[];
+    creditBalance: CreditBalance;
+    creditPack: CreditPack;
 }>();
 
 useGenerationLiveProps({
@@ -36,33 +40,34 @@ defineOptions({
 <template>
     <Head :title="$t('Dashboard')" />
 
-    <div class="history-list-page dashboard-home">
-        <header class="history-header">
-            <div>
-                <h1>{{ $t('Dashboard') }}</h1>
-                <p>
-                    {{
-                        $t(
-                            'Start a new image or check your latest generation results.',
-                        )
-                    }}
-                </p>
-            </div>
-            <div class="dashboard-actions">
-                <UButton
-                    :to="create.url()"
-                    icon="i-lucide-sparkles"
-                    :label="$t('Generate an image')"
-                />
-                <UButton
-                    :to="index.url()"
-                    color="neutral"
-                    variant="outline"
-                    icon="i-lucide-history"
-                    :label="$t('View history')"
-                />
-            </div>
-        </header>
+    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
+        <UPageHeader
+            :title="$t('Dashboard')"
+            :description="
+                $t('Start a new image or check your latest generation results.')
+            "
+        />
+
+        <div class="flex flex-wrap gap-3">
+            <UButton
+                :to="create.url()"
+                icon="i-lucide-sparkles"
+                :label="$t('Generate an image')"
+            />
+            <UButton
+                :to="index.url()"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-history"
+                :label="$t('View generation history')"
+            />
+        </div>
+
+        <CreditBalancePanel
+            :balance="creditBalance"
+            :pack="creditPack"
+            class="mt-6"
+        />
 
         <section class="recent-section" aria-labelledby="recent-heading">
             <div class="recent-heading">
@@ -142,27 +147,35 @@ defineOptions({
                         <div>
                             <p class="history-charge-label">
                                 {{
-                                    generation.actual_user_charge !== null
+                                    generationCharge(generation).kind ===
+                                    'actual'
                                         ? $t('Actual charge')
-                                        : $t('Nominal estimate')
+                                        : generationCharge(generation).kind ===
+                                            'reservation'
+                                          ? $t('Reserved maximum')
+                                          : $t('Nominal estimate')
                                 }}
                             </p>
                             <p class="history-amount">
                                 ${{
                                     displayDecimal(
-                                        generation.actual_user_charge ??
-                                            generation.quote.estimates.nominal
-                                                .user_charge,
+                                        generationCharge(generation).amount,
                                     )
                                 }}
                             </p>
                             <p class="history-note">
                                 {{
-                                    generation.actual_user_charge !== null
+                                    generationCharge(generation).kind ===
+                                    'actual'
                                         ? $t('Based on actual token usage.')
-                                        : $t(
-                                              'Before actual token usage is known.',
-                                          )
+                                        : generationCharge(generation).kind ===
+                                            'reservation'
+                                          ? $t(
+                                                'Held until the final result; unused credits are released.',
+                                            )
+                                          : $t(
+                                                'Before actual token usage is known.',
+                                            )
                                 }}
                             </p>
                         </div>

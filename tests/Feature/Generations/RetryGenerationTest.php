@@ -183,14 +183,14 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
     ]);
     $originalBefore = $original->fresh()->toArray();
     $eventBefore = $event->fresh()->toArray();
-    $confirmation = confirmPixelforgeQuote($user, [
+    $confirmation = confirmFundedPixelforgeQuote($user, [
         'prompt' => $original->prompt,
         'size' => $original->size->value,
         'quality' => $original->quality->value,
         'reference_images' => $original->reference_images,
         'submission_uuid' => '00000000-0000-4000-8000-000000000002',
     ]);
-    $freshConfirmation = confirmPixelforgeQuote($user, $confirmation);
+    $freshConfirmation = confirmFundedPixelforgeQuote($user, $confirmation);
 
     expect($freshConfirmation['quote_token'])->not->toBe($confirmation['quote_token']);
 

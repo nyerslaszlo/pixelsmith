@@ -3,10 +3,16 @@ import { Head, router, useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
+import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import { displayDecimal } from '@/lib/format';
 import { create, store } from '@/routes/generations';
 import { store as retryStore } from '@/routes/generations/retry';
-import type { GenerationQuote, TokenUsage } from '@/types';
+import type {
+    CreditBalance,
+    CreditPack,
+    GenerationQuote,
+    TokenUsage,
+} from '@/types';
 
 type QuoteForm = {
     prompt: string;
@@ -19,6 +25,8 @@ const props = defineProps<{
     sizes: string[];
     qualities: string[];
     maximumReferenceImages: number;
+    creditBalance: CreditBalance;
+    creditPack: CreditPack;
     retryOf?: {
         uuid: string;
         prompt: string;
@@ -116,6 +124,7 @@ function submitGeneration(): void {
         quoteProcessing.value ||
         hasQuoteErrors.value ||
         pricingUnavailable.value ||
+        !quote.value.affordable ||
         submitting.value
     ) {
         return;
@@ -181,6 +190,11 @@ async function requestQuote(): Promise<void> {
         pricingUnavailable.value =
             Object.keys(quoteRequest.errors).length === 0;
     }
+}
+
+function recoverCredits(): void {
+    submissionErrors.value = {};
+    void requestQuote();
 }
 
 let quoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -263,6 +277,12 @@ onUnmounted(() => {
                     'The failed generation, its quote, charges and event history will remain unchanged. A fresh idempotency identity will be used when you explicitly confirm below.',
                 )
             "
+        />
+
+        <CreditBalancePanel
+            :balance="creditBalance"
+            :pack="creditPack"
+            @purchased="recoverCredits"
         />
 
         <div
@@ -483,6 +503,48 @@ onUnmounted(() => {
                                 <template v-else>—</template>
                             </dd>
                         </div>
+                        <template v-if="quote">
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Available credits') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{ displayCharge(quote.available_credits) }}
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Already reserved') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{ displayCharge(quote.reserved_credits) }}
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Required maximum') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{
+                                        displayCharge(
+                                            quote.required_maximum_credits,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                        </template>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-muted">
                                 {{ $t('Estimated tokens') }}
@@ -515,6 +577,27 @@ onUnmounted(() => {
                             )
                         }}
                     </p>
+
+                    <UAlert
+                        v-if="quote && !quote.affordable"
+                        color="warning"
+                        variant="soft"
+                        icon="i-lucide-wallet-cards"
+                        :title="$t('Not enough available credits')"
+                        :description="
+                            $t(
+                                'This request reserves its maximum estimate of :required, but only :available is available. Buy credits or adjust the request, then obtain a fresh quote.',
+                                {
+                                    required: displayCharge(
+                                        quote.required_maximum_credits,
+                                    ),
+                                    available: displayCharge(
+                                        quote.available_credits,
+                                    ),
+                                },
+                            )
+                        "
+                    />
 
                     <UAlert
                         v-if="pricingUnavailable"
@@ -568,6 +651,7 @@ onUnmounted(() => {
                             quoteProcessing ||
                             hasQuoteErrors ||
                             pricingUnavailable ||
+                            (quote && !quote.affordable) ||
                             submitting
                         "
                         :loading="submitting"

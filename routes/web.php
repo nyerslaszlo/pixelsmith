@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\Admin\FinancialReportController;
+use App\Credits\CreditBalanceService;
 use App\Http\Controllers\Admin\PricingController;
+use App\Http\Controllers\CreditPurchaseController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\GenerationQuoteController;
 use App\Http\Controllers\GenerationRetryController;
@@ -15,10 +18,10 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::post('webhooks/pixelforge', PixelforgeWebhookController::class)->name('webhooks.pixelforge');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', function (Request $request) {
+    Route::get('dashboard', function (Request $request, CreditBalanceService $creditBalances) {
         $recentGenerations = Generation::query()
             ->whereBelongsTo($request->user())
-            ->with(['latestBackgroundJob', 'retryOf'])
+            ->with(['latestBackgroundJob', 'retryOf', 'creditReservation'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(5)
@@ -28,8 +31,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return Inertia::render('Dashboard', [
             'recentGenerations' => $recentGenerations,
+            'creditBalance' => $creditBalances->forUser($request->user())->toArray(),
+            'creditPack' => $creditBalances->pack(),
         ]);
     })->name('dashboard');
+    Route::post('credit-purchases', [CreditPurchaseController::class, 'store'])->name('credit-purchases.store');
     Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::post('generations', [GenerationController::class, 'store'])->name('generations.store');
     Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
@@ -42,6 +48,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'can:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('financial-report', [FinancialReportController::class, 'index'])->name('financial-report.index');
     Route::get('pricing', [PricingController::class, 'edit'])->name('pricing.edit');
     Route::patch('pricing', [PricingController::class, 'update'])->name('pricing.update');
 });

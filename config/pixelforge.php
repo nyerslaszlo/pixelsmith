@@ -5,6 +5,7 @@ return [
     'api_key' => env('PIXELFORGE_API_KEY'),
     'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
     'pricing_cache_seconds' => env('PIXELFORGE_PRICING_CACHE_SECONDS', 60),
+    'usage_cache_seconds' => env('PIXELFORGE_USAGE_CACHE_SECONDS', 60),
     'quote_ttl_seconds' => 600,
     'http' => [
         'connect_timeout' => 3,

@@ -1,3 +1,4 @@
+import type { CreditReservation } from './credit';
 import type { QuoteEstimate, TokenUsage } from './pricing';
 
 export type GenerationStatus = 'queued' | 'processing' | 'succeeded' | 'failed';
@@ -87,6 +88,7 @@ export type Generation = {
     };
     usage: (TokenUsage & { total_tokens?: number }) | null;
     actual_user_charge: string | null;
+    reservation: CreditReservation | null;
     image_url: string | null;
     image_url_expires_at: string | null;
     provider_created_at: string | null;

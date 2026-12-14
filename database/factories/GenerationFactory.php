@@ -7,6 +7,7 @@ use App\Enums\GenerationSize;
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\Models\User;
+use App\Pixelforge\ProviderEnvironment;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -35,6 +36,7 @@ class GenerationFactory extends Factory
             'uuid' => Str::uuid()->toString(),
             'user_id' => User::factory(),
             'submission_uuid' => Str::uuid()->toString(),
+            'provider_fingerprint' => ProviderEnvironment::fingerprint(),
             'prompt' => 'A lighthouse on a cliff at dawn, oil painting',
             'size' => GenerationSize::Square,
             'quality' => GenerationQuality::Medium,

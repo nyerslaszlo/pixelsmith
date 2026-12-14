@@ -315,6 +315,75 @@ const failureCopy = computed(() => {
                     </p>
                 </section>
 
+                <section
+                    v-if="generation.reservation"
+                    aria-labelledby="credit-reservation-heading"
+                >
+                    <h2
+                        id="credit-reservation-heading"
+                        class="text-sm font-semibold text-highlighted"
+                    >
+                        {{ $t('Credit reservation') }}
+                    </h2>
+                    <dl class="mt-4 space-y-4 text-sm">
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-muted">
+                                {{ $t('Maximum hold') }}
+                            </dt>
+                            <dd class="text-highlighted tabular-nums">
+                                ${{
+                                    displayDecimal(
+                                        generation.reservation.maximum_amount,
+                                    )
+                                }}
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-muted">{{ $t('State') }}</dt>
+                            <dd class="text-highlighted">
+                                {{
+                                    generation.reservation.state === 'active'
+                                        ? $t('Active')
+                                        : generation.reservation.state ===
+                                            'settled'
+                                          ? $t('Settled')
+                                          : $t('Released')
+                                }}
+                            </dd>
+                        </div>
+                        <div
+                            v-if="generation.reservation.actual_amount !== null"
+                            class="flex items-center justify-between gap-4"
+                        >
+                            <dt class="text-muted">
+                                {{ $t('Actual charge') }}
+                            </dt>
+                            <dd class="text-highlighted tabular-nums">
+                                ${{
+                                    displayDecimal(
+                                        generation.reservation.actual_amount,
+                                    )
+                                }}
+                            </dd>
+                        </div>
+                    </dl>
+                    <p class="mt-4 text-xs leading-5 text-muted">
+                        {{
+                            generation.reservation.state === 'active'
+                                ? $t(
+                                      'The maximum remains reserved while the result is queued, processing, delayed or ambiguous.',
+                                  )
+                                : generation.reservation.state === 'settled'
+                                  ? $t(
+                                        'Only the actual charge was kept; the remaining hold was released.',
+                                    )
+                                  : $t(
+                                        'The full hold was released because this generation failed.',
+                                    )
+                        }}
+                    </p>
+                </section>
+
                 <section aria-labelledby="request-details-heading">
                     <h2
                         id="request-details-heading"

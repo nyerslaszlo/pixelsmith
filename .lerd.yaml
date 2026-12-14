@@ -4,11 +4,11 @@ framework: laravel
 framework_version: '13'
 secured: true
 services:
-  - mailpit
-  - postgres-pgvector:
-      preset: postgres-pgvector
-      version: "18"
-  - redis
+    - mailpit
+    - postgres-pgvector:
+          preset: postgres-pgvector
+          version: '18'
+    - redis
 workers:
     - queue
     - reverb
