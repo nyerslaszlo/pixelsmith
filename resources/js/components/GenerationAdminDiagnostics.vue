@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { displayDecimal } from '@/lib/format';
 import type { GenerationDiagnostics } from '@/types';
 import GenerationJobDiagnostics from '@/components/GenerationJobDiagnostics.vue';
 import GenerationWebhookDiagnostics from '@/components/GenerationWebhookDiagnostics.vue';
 
-defineProps<{
+const props = defineProps<{
     diagnostics: GenerationDiagnostics;
 }>();
+
+const submissionJobs = computed(() =>
+    props.diagnostics.jobs.filter((job) => job.type === 'submission'),
+);
 </script>
 
 <template>
@@ -16,16 +21,9 @@ defineProps<{
                 <h2 class="font-semibold text-highlighted">
                     {{ $t('Administrator diagnostics') }}
                 </h2>
-                <p class="mt-1 text-sm text-muted">
-                    {{
-                        $t(
-                            'Sanitised provider and queue details. Raw provider messages, payloads, credentials and signatures are never included.',
-                        )
-                    }}
-                </p>
             </div>
 
-            <dl class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-5">
+            <dl class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <dt class="font-medium text-highlighted">
                         {{ $t('Owner') }}
@@ -65,17 +63,9 @@ defineProps<{
                         }}
                     </dd>
                 </div>
-                <div>
-                    <dt class="font-medium text-highlighted">
-                        {{ $t('Background jobs') }}
-                    </dt>
-                    <dd class="mt-1 text-muted">
-                        {{ diagnostics.jobs.length }}
-                    </dd>
-                </div>
             </dl>
 
-            <GenerationJobDiagnostics :jobs="diagnostics.jobs" />
+            <GenerationJobDiagnostics :jobs="submissionJobs" />
             <GenerationWebhookDiagnostics
                 :receipts="diagnostics.webhook_events"
                 :unmatched-receipts="diagnostics.unmatched_webhook_events"
