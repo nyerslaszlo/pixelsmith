@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
+import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { displayDecimal, formatDate } from '@/lib/format';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { dashboard } from '@/routes';
 import { create, index, show } from '@/routes/generations';
-import type { Generation } from '@/types';
+import type { CreditBalance, CreditPack, Generation } from '@/types';
 
 const props = defineProps<{
     recentGenerations: Generation[];
+    creditBalance: CreditBalance;
+    creditPack: CreditPack;
 }>();
 
 useGenerationLiveProps({
@@ -63,6 +66,12 @@ defineOptions({
                 />
             </div>
         </header>
+
+        <CreditBalancePanel
+            :balance="creditBalance"
+            :pack="creditPack"
+            class="mt-6"
+        />
 
         <section class="recent-section" aria-labelledby="recent-heading">
             <div class="recent-heading">
