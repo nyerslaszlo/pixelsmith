@@ -23,16 +23,16 @@ test('a new user starts with an exact zero credit balance', function () {
         );
 });
 
-test('Generate exposes only the current user balance and the configured credit pack', function () {
+test('Dashboard exposes only the current user balance and the configured credit pack', function () {
     $user = User::factory()->create();
     CreditEntry::factory()->for($user)->create(['amount' => '1.234567891']);
     CreditEntry::factory()->create(['amount' => '99.999999999']);
 
     actingAs($user)
-        ->get(route('generations.create'))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generate')
+            ->component('Dashboard')
             ->where('creditBalance.purchased', '1.234567891')
             ->where('creditBalance.charged', '0.000000000')
             ->where('creditBalance.reserved', '0.000000000')

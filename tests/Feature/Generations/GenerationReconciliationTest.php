@@ -247,14 +247,14 @@ test('an owner sees safe stalled work without operational diagnostics', function
     ]);
 
     actingAs($generation->user)
-        ->get(route('generations.show', $generation))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generations/Show')
-            ->where('generation.status', 'processing')
-            ->where('generation.stalled', true)
-            ->where('generation.failure', null)
-            ->missing('generation.diagnostics')
+            ->component('Dashboard')
+            ->where('generations.data.0.status', 'processing')
+            ->where('generations.data.0.stalled', true)
+            ->where('generations.data.0.failure', null)
+            ->missing('generations.data.0.diagnostics')
         );
 });
 
@@ -275,16 +275,13 @@ test('an administrator sees reconciliation responses in existing job diagnostics
     ]);
 
     actingAs(User::factory()->admin()->create())
-        ->get(route('generations.show', $generation))
+        ->getJson(route('generations.diagnostics', $generation))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Generations/Show')
-            ->where('generation.stalled', true)
-            ->where('generation.diagnostics.jobs.0.type', 'reconciliation')
-            ->where('generation.diagnostics.jobs.0.attempts', 1)
-            ->where('generation.diagnostics.jobs.0.progress', 'Pixelforge returned HTTP 200 with provider status processing.')
-            ->where('generation.diagnostics.jobs.0.last_attempt_at', $backgroundJob->last_attempt_at?->toJSON())
-        );
+        ->assertJsonPath('generation.stalled', true)
+        ->assertJsonPath('generation.diagnostics.jobs.0.type', 'reconciliation')
+        ->assertJsonPath('generation.diagnostics.jobs.0.attempts', 1)
+        ->assertJsonPath('generation.diagnostics.jobs.0.progress', 'Pixelforge returned HTTP 200 with provider status processing.')
+        ->assertJsonPath('generation.diagnostics.jobs.0.last_attempt_at', $backgroundJob->last_attempt_at?->toJSON());
 });
 
 test('authoritative conflict recovery recalculates success charges from retrieved usage and locked rates', function () {

@@ -1,22 +1,15 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import { Form, Head } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
 import FinancialReportController from '@/actions/App/Http/Controllers/Admin/FinancialReportController';
-import FinancialReportDailyCards from '@/components/FinancialReportDailyCards.vue';
-import FinancialReportDailyTable from '@/components/FinancialReportDailyTable.vue';
-import FinancialReportProviderTotals from '@/components/FinancialReportProviderTotals.vue';
-import FinancialReportUserCards from '@/components/FinancialReportUserCards.vue';
-import FinancialReportUserTable from '@/components/FinancialReportUserTable.vue';
 import {
     formatReportAmount as formatAmount,
     formatReportDate as formatDate,
     formatReportNumber as formatNumber,
     reconciliationStatusColor as statusColor,
     reconciliationStatusLabel as statusLabel,
-    tokenTotal,
 } from '@/lib/financial-report';
-import { index } from '@/routes/admin/financial-report';
 import type {
     DailyRow,
     FinancialDiscrepancy,
@@ -26,6 +19,31 @@ import type {
     RangeReconciliation,
     TokenTotals,
 } from '@/types/financial-report';
+import FinancialReportDailyCards from '@/components/FinancialReportDailyCards.vue';
+import FinancialReportDailyTable from '@/components/FinancialReportDailyTable.vue';
+import FinancialReportProviderTotals from '@/components/FinancialReportProviderTotals.vue';
+import FinancialReportUserCards from '@/components/FinancialReportUserCards.vue';
+import FinancialReportUserTable from '@/components/FinancialReportUserTable.vue';
+
+/** Two weeks keeps multi-month reports scannable without another server round trip. */
+const DAILY_ROWS_PER_PAGE = 14;
+
+const tokenLabels: Record<keyof TokenTotals, string> = {
+    input_text_tokens: trans('Input text'),
+    input_image_tokens: trans('Input image'),
+    output_tokens: trans('Output'),
+    reasoning_tokens: trans('Reasoning'),
+};
+
+const discrepancyTypeLabels: Record<string, string> = {
+    provider_fingerprint_mismatch: trans('Provider credential mismatch'),
+    missing_provider_fingerprint: trans('Missing provider credential'),
+    missing_completion_timestamp: trans('Missing completion date'),
+    legacy_completion_fallback: trans('Legacy completion date'),
+    conflicting_completion_timestamps: trans('Conflicting completion dates'),
+    missing_actual_charges: trans('Missing actual charges'),
+    missing_usage: trans('Missing token usage'),
+};
 
 const props = defineProps<{
     filters: {
@@ -47,23 +65,10 @@ const props = defineProps<{
     discrepancies: FinancialDiscrepancy[];
 }>();
 
-defineOptions({
-    layout: {
-        breadcrumbs: [
-            {
-                title: trans('Financial report'),
-                href: index(),
-            },
-        ],
-    },
-});
-
-const tokenLabels: Record<keyof TokenTotals, string> = {
-    input_text_tokens: trans('Input text'),
-    input_image_tokens: trans('Input image'),
-    output_tokens: trans('Output'),
-    reasoning_tokens: trans('Reasoning'),
-};
+const selectedUserId = ref(
+    props.filters.user_id === null ? 'all' : String(props.filters.user_id),
+);
+const dailyPage = ref(1);
 
 const userItems = computed(() => [
     { label: trans('All users'), value: 'all' },
@@ -72,17 +77,6 @@ const userItems = computed(() => [
         value: String(user.id),
     })),
 ]);
-
-const selectedUserId = ref(
-    props.filters.user_id === null ? 'all' : String(props.filters.user_id),
-);
-
-watch(
-    () => props.filters.user_id,
-    (userId) => {
-        selectedUserId.value = userId === null ? 'all' : String(userId);
-    },
-);
 
 const selectedUserName = computed(() => {
     if (props.filters.user_id === null) {
@@ -95,9 +89,6 @@ const selectedUserName = computed(() => {
     );
 });
 
-/** Two weeks keeps multi-month reports scannable without another server round trip. */
-const DAILY_ROWS_PER_PAGE = 14;
-const dailyPage = ref(1);
 const paginatedDaily = computed(() => {
     const offset = (dailyPage.value - 1) * DAILY_ROWS_PER_PAGE;
 
@@ -113,6 +104,13 @@ const dailyRangeEnd = computed(() =>
 );
 
 watch(
+    () => props.filters.user_id,
+    (userId) => {
+        selectedUserId.value = userId === null ? 'all' : String(userId);
+    },
+);
+
+watch(
     () => props.daily,
     () => {
         dailyPage.value = 1;
@@ -121,13 +119,19 @@ watch(
 </script>
 
 <template>
-    <Head :title="$t('Financial report')" />
+    <div class="mx-auto w-full max-w-[96rem] space-y-8 p-4 sm:p-6 lg:p-8">
+        <Head :title="$t('Financial report')" />
 
-    <div class="history-list-page space-y-8">
-        <header class="history-header">
+        <header
+            class="flex flex-col items-start justify-between gap-2 border-b border-muted pb-5 sm:flex-row sm:items-end"
+        >
             <div>
-                <h1>{{ $t('Financial report') }}</h1>
-                <p>
+                <h1
+                    class="text-2xl font-semibold tracking-tight text-highlighted"
+                >
+                    {{ $t('Financial report') }}
+                </h1>
+                <p class="mt-1 text-sm text-muted">
                     {{
                         $t(
                             'Inspect exact credit spend, provider cost and profit by UTC completion day.',
@@ -146,19 +150,30 @@ watch(
 
         <section
             aria-labelledby="report-filters-heading"
-            class="border-b border-muted pb-6"
+            class="grid overflow-hidden rounded-[var(--ui-radius)] border border-muted bg-elevated lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]"
         >
-            <h2
-                id="report-filters-heading"
-                class="text-base font-semibold text-highlighted"
+            <div
+                class="border-b border-muted bg-[color-mix(in_oklab,var(--ui-bg-elevated)_62%,var(--ui-bg))] p-5 max-sm:p-4 lg:border-r lg:border-b-0"
             >
-                {{ $t('Report filters') }}
-            </h2>
+                <h2
+                    id="report-filters-heading"
+                    class="text-[0.9375rem] font-semibold tracking-[-0.01em] text-highlighted"
+                >
+                    {{ $t('Report filters') }}
+                </h2>
+                <p class="mt-1.5 text-xs leading-[1.35] text-muted">
+                    {{
+                        $t(
+                            'Dates are inclusive and limited to 92 days. Provider completion timestamps determine the billing day.',
+                        )
+                    }}
+                </p>
+            </div>
             <Form
                 :key="`${filters.start_date}-${filters.end_date}-${filters.user_id ?? 'all'}`"
                 v-bind="FinancialReportController.index.form()"
-                class="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_auto]"
                 #default="{ errors, processing }"
+                class="grid grid-cols-1 items-end gap-3 p-5 max-sm:p-4 sm:grid-cols-2 lg:grid-cols-3"
             >
                 <UFormField
                     name="start_date"
@@ -170,8 +185,8 @@ watch(
                         name="start_date"
                         type="date"
                         :default-value="filters.start_date"
-                        class="w-full"
                         required
+                        class="w-full"
                     />
                 </UFormField>
                 <UFormField
@@ -184,8 +199,8 @@ watch(
                         name="end_date"
                         type="date"
                         :default-value="filters.end_date"
-                        class="w-full"
                         required
+                        class="w-full"
                     />
                 </UFormField>
                 <UFormField :label="$t('User')" :error="errors.user_id">
@@ -201,7 +216,9 @@ watch(
                         class="w-full"
                     />
                 </UFormField>
-                <div class="flex gap-2">
+                <div
+                    class="col-span-full mt-0.5 flex flex-wrap justify-end gap-2 border-t border-muted pt-3 max-sm:justify-stretch"
+                >
                     <UButton
                         type="submit"
                         :loading="processing"
@@ -215,13 +232,6 @@ watch(
                     />
                 </div>
             </Form>
-            <p class="mt-3 text-xs text-muted">
-                {{
-                    $t(
-                        'Dates are inclusive and limited to 92 days. Provider completion timestamps determine the billing day.',
-                    )
-                }}
-            </p>
         </section>
 
         <UAlert
@@ -544,8 +554,8 @@ watch(
 
             <nav
                 v-if="daily.length > DAILY_ROWS_PER_PAGE"
-                class="flex flex-col gap-4 border-t border-muted pt-4 sm:flex-row sm:items-center sm:justify-between"
                 :aria-label="$t('Daily report pages')"
+                class="flex flex-col gap-4 border-t border-muted pt-4 sm:flex-row sm:items-center sm:justify-between"
             >
                 <p class="text-sm text-muted tabular-nums">
                     {{
@@ -652,7 +662,10 @@ watch(
                             <UBadge
                                 color="warning"
                                 variant="subtle"
-                                :label="discrepancy.type.replaceAll('_', ' ')"
+                                :label="
+                                    discrepancyTypeLabels[discrepancy.type] ??
+                                    discrepancy.type
+                                "
                             />
                         </div>
                         <p class="mt-2 text-sm text-muted">

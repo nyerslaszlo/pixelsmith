@@ -175,17 +175,9 @@ test('an exactly affordable submission atomically creates its generation and max
     actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('creditBalance.reserved', '0.467343750')
         ->where('creditBalance.available', '0.000000000')
-        ->where('recentGenerations.0.reservation.state', 'active')
-        ->where('recentGenerations.0.reservation.maximum_amount', '0.467343750')
-    );
-    actingAs($user)->get(route('generations.index'))->assertInertia(fn (Assert $page) => $page
         ->where('generations.data.0.reservation.state', 'active')
         ->where('generations.data.0.reservation.maximum_amount', '0.467343750')
-    );
-    actingAs($user)->get(route('generations.show', $generation))->assertInertia(fn (Assert $page) => $page
-        ->where('generation.reservation.state', 'active')
-        ->where('generation.reservation.maximum_amount', '0.467343750')
-        ->where('generation.reservation.actual_amount', null)
+        ->where('generations.data.0.reservation.actual_amount', null)
     );
 });
 
@@ -208,9 +200,9 @@ test('submission one nanodollar short rejects safely before persistence dispatch
     $input = confirmPixelforgeQuote($user, reservationSubmissionInput());
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), $input)
-        ->assertRedirect(route('generations.create'))
+        ->assertRedirect(route('dashboard'))
         ->assertSessionHasErrors('submission');
 
     expect(Generation::query()->count())->toBe(0);

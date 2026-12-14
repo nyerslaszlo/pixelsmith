@@ -4,15 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreGenerationRequest;
 use App\Models\Generation;
-use App\Services\Credits\CreditBalanceService;
-use App\Services\Generations\GenerationFormOptions;
 use App\Services\Generations\SubmitGeneration;
 use App\Services\Pricing\GenerationInput;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class GenerationRetryController extends Controller
 {
@@ -31,7 +26,7 @@ class GenerationRetryController extends Controller
             ]);
         }
 
-        $retry = $submit->submit(
+        $submit->submit(
             $request->user(),
             GenerationInput::fromArray($input),
             $input['submission_uuid'],
@@ -39,26 +34,6 @@ class GenerationRetryController extends Controller
             $generation,
         );
 
-        return redirect()->route('generations.show', $retry);
-    }
-
-    public function create(Request $request, Generation $generation, GenerationFormOptions $options, CreditBalanceService $creditBalances): Response
-    {
-        abort_unless($request->user()->can('retry', $generation), 404);
-        $generation->load('latestBackgroundJob');
-        abort_unless($generation->isRetryEligible(), 404);
-
-        return Inertia::render('Generate', [
-            ...$options->toArray(),
-            'creditBalance' => $creditBalances->forUser($request->user())->toArray(),
-            'creditPack' => $creditBalances->pack(),
-            'retryOf' => [
-                'uuid' => $generation->uuid,
-                'prompt' => $generation->prompt,
-                'size' => $generation->size->value,
-                'quality' => $generation->quality->value,
-                'reference_images' => $generation->reference_images,
-            ],
-        ]);
+        return redirect()->route('dashboard');
     }
 }

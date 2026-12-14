@@ -34,7 +34,7 @@ defineProps<{ daily: DailyRow[] }>();
                         {{ $t('Profit') }}
                     </th>
                     <th scope="col" class="py-2 pr-4 text-right font-medium">
-                        {{ $t('Pixelforge cost_usd') }}
+                        {{ $t('Pixelforge cost') }}
                     </th>
                     <th scope="col" class="py-2 pr-4 text-right font-medium">
                         {{ $t('Cost difference') }}

@@ -4,12 +4,11 @@ use App\Enums\BackgroundJobStatus;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
-use App\Models\WebhookEvent;
 use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
 
-test('History lists only owned generations with public quotes and current queued state', function () {
+test('Dashboard lists only owned generations with public quotes and current queued state', function () {
     $user = User::factory()->create();
     $generation = Generation::factory()->for($user)->create([
         'prompt' => 'An owned lighthouse painting',
@@ -23,10 +22,10 @@ test('History lists only owned generations with public quotes and current queued
     ]);
 
     actingAs($user)
-        ->get(route('generations.index'))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generations/Index')
+            ->component('Dashboard')
             ->count('generations.data', 1)
             ->where('generations.data.0.uuid', $generation->uuid)
             ->where('generations.data.0.prompt', 'An owned lighthouse painting')
@@ -44,7 +43,7 @@ test('History lists only owned generations with public quotes and current queued
         );
 });
 
-test('Generation Detail exposes public request quote result and job state to its owner', function () {
+test('Dashboard exposes public request quote result and job state to its owner', function () {
     $user = User::factory()->create();
     $generation = Generation::factory()->for($user)->create([
         'provider_id' => 'gen_private_identifier',
@@ -59,93 +58,64 @@ test('Generation Detail exposes public request quote result and job state to its
     ]);
 
     actingAs($user)
-        ->get(route('generations.show', $generation))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generations/Show')
-            ->where('generation.uuid', $generation->uuid)
-            ->where('generation.prompt', $generation->prompt)
-            ->where('generation.reference_images', $generation->reference_images)
-            ->where('generation.quote.estimates.nominal.provider_cost', '0.009900000')
-            ->where('generation.image_url', 'https://pixelforge.example/signed.png')
-            ->where('generation.actual_user_charge', '0.381887500')
-            ->missing('generation.actual_provider_cost')
-            ->where('generation.job.status', 'running')
-            ->missing('generation.user_id')
-            ->missing('generation.provider_id')
-            ->missing('generation.submission_uuid')
-            ->missing('generation.job.failure_message')
+            ->component('Dashboard')
+            ->where('generations.data.0.uuid', $generation->uuid)
+            ->where('generations.data.0.prompt', $generation->prompt)
+            ->where('generations.data.0.reference_images', $generation->reference_images)
+            ->where('generations.data.0.quote.estimates.nominal.provider_cost', '0.009900000')
+            ->where('generations.data.0.image_url', 'https://pixelforge.example/signed.png')
+            ->where('generations.data.0.actual_user_charge', '0.381887500')
+            ->missing('generations.data.0.actual_provider_cost')
+            ->where('generations.data.0.job.status', 'running')
+            ->missing('generations.data.0.user_id')
+            ->missing('generations.data.0.provider_id')
+            ->missing('generations.data.0.submission_uuid')
+            ->missing('generations.data.0.job.failure_message')
         );
 });
 
-test('Generation Detail hides another user\'s record but allows an administrator to view it', function () {
-    $generation = Generation::factory()->create();
+test('Dashboard keeps each user generation list isolated even for administrators', function () {
+    $admin = User::factory()->admin()->create();
+    Generation::factory()->create();
 
-    actingAs(User::factory()->create())
-        ->get(route('generations.show', $generation))
-        ->assertNotFound();
-
-    actingAs(User::factory()->admin()->create())
-        ->get(route('generations.show', $generation))
+    actingAs($admin)
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generations/Show')
-            ->where('generation.uuid', $generation->uuid)
+            ->component('Dashboard')
+            ->count('generations.data', 0)
         );
 });
 
-test('only administrators receive ownership job and webhook diagnostics', function () {
-    $owner = User::factory()->create();
-    $generation = Generation::factory()->for($owner)->create([
+test('Dashboard never embeds administrator diagnostics', function () {
+    $admin = User::factory()->admin()->create();
+    $generation = Generation::factory()->for($admin)->create([
         'provider_error_code' => 'internal_error',
     ]);
-    BackgroundJob::factory()->for($generation)->for($owner)->create([
+    BackgroundJob::factory()->for($generation)->for($admin)->create([
         'status' => BackgroundJobStatus::Failed,
         'failure_code' => 'provider_request_failed',
         'failure_message' => 'Sanitized submission failure',
     ]);
-    WebhookEvent::factory()->for($generation)->terminalConflict()->create([
-        'provider_event_id' => 'evt_admin_receipt',
-        'type' => 'generation.failed',
-        'payload' => ['signature' => 'not-for-admin-props'],
-        'delivery_attempt' => 2,
-        'processing_error' => 'Sanitized webhook conflict',
-    ]);
-    WebhookEvent::factory()->unknownGeneration()->create([
-        'provider_event_id' => 'evt_unknown_admin_receipt',
-        'type' => 'generation.succeeded',
-        'payload' => ['data' => []],
-        'processing_error' => 'Sanitized unknown generation',
-    ]);
 
-    actingAs($owner)
-        ->get(route('generations.show', $generation))
+    actingAs($admin)
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->missing('generation.diagnostics')
-            ->missing('generation.provider_error_code')
-        );
-
-    actingAs(User::factory()->admin()->create())
-        ->get(route('generations.show', $generation))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('generation.diagnostics.owner.email', $owner->email)
-            ->where('generation.diagnostics.provider_error_code', 'internal_error')
-            ->where('generation.diagnostics.jobs.0.failure_code', 'provider_request_failed')
-            ->where('generation.diagnostics.jobs.0.failure_message', 'Sanitized submission failure')
-            ->where('generation.diagnostics.webhook_events.0.provider_event_id', 'evt_admin_receipt')
-            ->where('generation.diagnostics.webhook_events.0.processing_state', 'terminal_conflict')
-            ->where('generation.diagnostics.webhook_events.0.processing_error', 'Sanitized webhook conflict')
-            ->missing('generation.diagnostics.webhook_events.0.payload')
-            ->where('generation.diagnostics.unmatched_webhook_events.0.provider_event_id', 'evt_unknown_admin_receipt')
-            ->where('generation.diagnostics.unmatched_webhook_events.0.processing_error', 'Sanitized unknown generation')
+            ->component('Dashboard')
+            ->missing('generations.data.0.diagnostics')
+            ->missing('generations.data.0.provider_error_code')
+            ->missing('generations.data.0.job.failure_code')
+            ->missing('generations.data.0.job.failure_message')
         );
 });
 
-test('guests are redirected from History and Generation Detail to login', function () {
+test('guests are redirected from the Dashboard and diagnostics endpoint to login', function () {
     $generation = Generation::factory()->create();
 
-    $this->get(route('generations.index'))->assertRedirect(route('login'));
-    $this->get(route('generations.show', $generation))->assertRedirect(route('login'));
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->get(route('generations.diagnostics', $generation))->assertRedirect(route('login'));
 });

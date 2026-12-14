@@ -71,7 +71,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     });
 
     actingAs($user)->post(route('generations.store'), $input)
-        ->assertRedirect(route('generations.show', $generation));
+        ->assertRedirect(route('dashboard'));
 
     expect(Generation::query()->count())->toBe(1)
         ->and(BackgroundJob::query()->count())->toBe(1);
@@ -275,7 +275,7 @@ test('a pricing failure does not create or dispatch an unquoted generation', fun
 
     actingAs($user)->postJson(route('generations.quote'), $input)->assertServiceUnavailable();
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), $input)
         ->assertSessionHasErrors('quote_token');
 

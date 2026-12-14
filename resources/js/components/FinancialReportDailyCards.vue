@@ -82,7 +82,7 @@ defineProps<{ daily: DailyRow[] }>();
                 </div>
                 <div>
                     <dt class="text-xs text-muted">
-                        {{ $t('Pixelforge cost_usd') }}
+                        {{ $t('Pixelforge cost') }}
                     </dt>
                     <dd class="mt-1 tabular-nums">
                         {{ formatReportAmount(day.provider?.cost_usd ?? null) }}

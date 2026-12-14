@@ -16,7 +16,7 @@ use function Pest\Laravel\actingAs;
 
 require_once __DIR__.'/../../Fixtures/pixelforge.php';
 
-test('an owned confirmed provider failure opens Generate prefilled without provider work', function () {
+test('an owned confirmed provider failure is retryable from the dashboard with its original inputs', function () {
     Http::preventStrayRequests();
     Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
@@ -37,22 +37,23 @@ test('an owned confirmed provider failure opens Generate prefilled without provi
     ]);
 
     actingAs($user)
-        ->get(route('generations.retry.create', $generation))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Generate')
-            ->where('retryOf.uuid', $generation->uuid)
-            ->where('retryOf.prompt', 'A fox beside a moonlit lake')
-            ->where('retryOf.size', '1536x1024')
-            ->where('retryOf.quality', 'high')
-            ->where('retryOf.reference_images', ['https://example.com/fox.png'])
+            ->component('Dashboard')
+            ->where('generations.data.0.can_retry', true)
+            ->where('generations.data.0.uuid', $generation->uuid)
+            ->where('generations.data.0.prompt', 'A fox beside a moonlit lake')
+            ->where('generations.data.0.size', '1536x1024')
+            ->where('generations.data.0.quality', 'high')
+            ->where('generations.data.0.reference_images', ['https://example.com/fox.png'])
         );
 
     Http::assertNothingSent();
     Queue::assertNothingPushed();
 });
 
-test('retry rejects nonterminal ambiguous and non-retryable failure states', function (GenerationStatus $status, bool $stalled, ?string $failureCode) {
+test('the dashboard disables retry for nonterminal ambiguous and non-retryable failure states', function (GenerationStatus $status, bool $stalled, ?string $failureCode) {
     Http::preventStrayRequests();
     $user = User::factory()->create();
     $generation = Generation::factory()->for($user)->create([
@@ -66,8 +67,12 @@ test('retry rejects nonterminal ambiguous and non-retryable failure states', fun
     ]);
 
     actingAs($user)
-        ->get(route('generations.retry.create', $generation))
-        ->assertNotFound();
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->where('generations.data.0.can_retry', false)
+        );
 
     Http::assertNothingSent();
 })->with([
@@ -95,8 +100,12 @@ test('daily quota and exhausted transient failures can be retried later', functi
     ]);
 
     actingAs($user)
-        ->get(route('generations.retry.create', $generation))
-        ->assertOk();
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->where('generations.data.0.can_retry', true)
+        );
 })->with([
     'daily quota' => ['daily_limit_exceeded'],
     'request rate' => ['rate_limit_exceeded'],
@@ -105,7 +114,7 @@ test('daily quota and exhausted transient failures can be retried later', functi
     'provider response' => ['unexpected_provider_response'],
 ]);
 
-test('only the owner can open retry including when an administrator views another user generation', function () {
+test('only the owner can retry including when an administrator views another user generation', function () {
     Http::preventStrayRequests();
     $owner = User::factory()->create();
     $generation = Generation::factory()->for($owner)->create([
@@ -113,25 +122,27 @@ test('only the owner can open retry including when an administrator views anothe
         'provider_error_code' => 'generation_failed',
     ]);
 
-    actingAs(User::factory()->create())
-        ->get(route('generations.retry.create', $generation))
-        ->assertNotFound();
-
-    actingAs(User::factory()->admin()->create())
-        ->get(route('generations.retry.create', $generation))
-        ->assertNotFound();
+    actingAs($owner)
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('generations.data.0.can_retry', true)
+        );
 
     $admin = User::factory()->admin()->create();
+    actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->count('generations.data', 0));
+
     $ownGeneration = Generation::factory()->for($admin)->create([
         'status' => GenerationStatus::Failed,
         'provider_error_code' => 'generation_failed',
     ]);
 
     actingAs($admin)
-        ->get(route('generations.retry.create', $ownGeneration))
-        ->assertOk()
+        ->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('retryOf.uuid', $ownGeneration->uuid)
+            ->where('generations.data.0.uuid', $ownGeneration->uuid)
+            ->where('generations.data.0.can_retry', true)
         );
 
     Http::assertNothingSent();
@@ -194,7 +205,8 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
 
     expect($freshConfirmation['quote_token'])->not->toBe($confirmation['quote_token']);
 
-    actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)->assertRedirect();
+    actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)
+        ->assertRedirect(route('dashboard'));
 
     $retry = Generation::query()->where('id', '!=', $original->id)->sole();
     expect($retry->user_id)->toBe($user->id)
@@ -214,7 +226,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
     Http::assertSentCount(1);
 
     actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)
-        ->assertRedirect(route('generations.show', $retry));
+        ->assertRedirect(route('dashboard'));
 
     expect(Generation::query()->count())->toBe(2)
         ->and(BackgroundJob::query()->count())->toBe(2);
@@ -222,11 +234,12 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
     Http::assertSentCount(1);
 
     actingAs($user)
-        ->get(route('generations.show', $retry))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('generation.uuid', $retry->uuid)
-            ->where('generation.retry_of_uuid', $original->uuid)
+            ->component('Dashboard')
+            ->where('generations.data.0.uuid', $retry->uuid)
+            ->where('generations.data.0.retry_of_uuid', $original->uuid)
         );
 });
 
@@ -239,7 +252,7 @@ test('retry confirmation rejects reuse of the failed generation idempotency iden
         'provider_error_code' => 'generation_failed',
     ]);
 
-    actingAs($user)->from(route('generations.retry.create', $original))
+    actingAs($user)->from(route('dashboard'))
         ->post(route('generations.retry.store', $original), [
             'prompt' => $original->prompt,
             'size' => $original->size->value,
@@ -248,7 +261,7 @@ test('retry confirmation rejects reuse of the failed generation idempotency iden
             'submission_uuid' => $original->submission_uuid,
             'quote_token' => '00000000-0000-4000-8000-000000000010',
         ])
-        ->assertRedirect(route('generations.retry.create', $original))
+        ->assertRedirect(route('dashboard'))
         ->assertSessionHasErrors('submission_uuid');
 
     expect(Generation::query()->count())->toBe(1)
@@ -292,24 +305,24 @@ test('retry confirmation enforces eligibility and ownership without creating pro
     Queue::assertNothingPushed();
 });
 
-test('Generation Detail offers retry only to the owner of an eligible failure', function () {
+test('Dashboard offers retry only for an eligible owned failure', function () {
     $owner = User::factory()->create();
-    $eligible = Generation::factory()->for($owner)->create([
-        'status' => GenerationStatus::Failed,
-        'provider_error_code' => 'internal_error',
-    ]);
     $ambiguous = Generation::factory()->for($owner)->create([
         'status' => GenerationStatus::Processing,
         'stalled' => true,
     ]);
+    $eligible = Generation::factory()->for($owner)->create([
+        'status' => GenerationStatus::Failed,
+        'provider_error_code' => 'internal_error',
+    ]);
 
-    actingAs($owner)->get(route('generations.show', $eligible))
+    actingAs($owner)->get(route('dashboard'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('generation.can_retry', true));
-    actingAs($owner)->get(route('generations.show', $ambiguous))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('generation.can_retry', false));
-    actingAs(User::factory()->admin()->create())->get(route('generations.show', $eligible))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('generation.can_retry', false));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Dashboard')
+            ->where('generations.data.0.uuid', $eligible->uuid)
+            ->where('generations.data.0.can_retry', true)
+            ->where('generations.data.1.uuid', $ambiguous->uuid)
+            ->where('generations.data.1.can_retry', false)
+        );
 });

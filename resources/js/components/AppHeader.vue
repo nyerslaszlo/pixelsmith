@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import type { NavigationMenuItem } from '@nuxt/ui';
-import { trans } from 'laravel-vue-i18n';
+import { Link, usePage } from '@inertiajs/vue3';
+import { dashboard } from '@/routes';
+import type { BreadcrumbItem } from '@/types';
+import AdminTopbarNav from '@/components/AdminTopbarNav.vue';
 import AppLogo from '@/components/AppLogo.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
-import { dashboard } from '@/routes';
-import { externalNavigation, mainNavigation } from '@/lib/navigation';
-import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
     defineProps<{
@@ -21,21 +19,6 @@ withDefaults(
 
 const page = usePage();
 const auth = computed(() => page.props.auth);
-
-const mainNavItems = computed<NavigationMenuItem[]>(() =>
-    mainNavigation(auth.value.user.role === 'admin').filter(
-        (item) => item.key !== 'history',
-    ),
-);
-
-const rightNavItems = computed<NavigationMenuItem[]>(() =>
-    externalNavigation(),
-);
-
-const mobileNavItems = computed<NavigationMenuItem[][]>(() => [
-    mainNavItems.value,
-    rightNavItems.value,
-]);
 </script>
 
 <template>
@@ -47,32 +30,15 @@ const mobileNavItems = computed<NavigationMenuItem[][]>(() => [
                 </Link>
             </template>
 
-            <UNavigationMenu :items="mainNavItems" highlight />
-
             <template #right>
-                <div class="hidden items-center gap-1 lg:flex">
-                    <UTooltip
-                        v-for="item in rightNavItems"
-                        :key="item.label"
-                        :text="item.label"
-                    >
-                        <UButton
-                            :to="item.to"
-                            :target="item.target"
-                            :icon="item.icon"
-                            :aria-label="item.label"
-                            color="neutral"
-                            variant="ghost"
-                        />
-                    </UTooltip>
-                </div>
+                <AdminTopbarNav />
 
                 <UserMenuContent :user="auth.user">
                     <UButton
                         color="neutral"
                         variant="ghost"
-                        class="rounded-full p-1"
                         :aria-label="$t('Open the user menu')"
+                        class="rounded-full p-1"
                     >
                         <UAvatar
                             :src="auth.user.avatar || undefined"
@@ -81,14 +47,6 @@ const mobileNavItems = computed<NavigationMenuItem[][]>(() => [
                         />
                     </UButton>
                 </UserMenuContent>
-            </template>
-
-            <template #body>
-                <UNavigationMenu
-                    :items="mobileNavItems"
-                    orientation="vertical"
-                    class="-mx-2.5"
-                />
             </template>
         </UHeader>
 

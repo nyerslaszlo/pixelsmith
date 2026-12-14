@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import GenerationJobDiagnostics from '@/components/GenerationJobDiagnostics.vue';
-import GenerationWebhookDiagnostics from '@/components/GenerationWebhookDiagnostics.vue';
 import { displayDecimal } from '@/lib/format';
 import type { GenerationDiagnostics } from '@/types';
+import GenerationJobDiagnostics from '@/components/GenerationJobDiagnostics.vue';
+import GenerationWebhookDiagnostics from '@/components/GenerationWebhookDiagnostics.vue';
 
 defineProps<{
     diagnostics: GenerationDiagnostics;
@@ -19,15 +19,13 @@ defineProps<{
                 <p class="mt-1 text-sm text-muted">
                     {{
                         $t(
-                            'Sanitized provider and queue details. Raw provider messages, payloads, credentials and signatures are never included.',
+                            'Sanitised provider and queue details. Raw provider messages, payloads, credentials and signatures are never included.',
                         )
                     }}
                 </p>
             </div>
 
-            <dl
-                class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-5"
-            >
+            <dl class="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-5">
                 <div>
                     <dt class="font-medium text-highlighted">
                         {{ $t('Owner') }}
@@ -80,9 +78,7 @@ defineProps<{
             <GenerationJobDiagnostics :jobs="diagnostics.jobs" />
             <GenerationWebhookDiagnostics
                 :receipts="diagnostics.webhook_events"
-                :unmatched-receipts="
-                    diagnostics.unmatched_webhook_events
-                "
+                :unmatched-receipts="diagnostics.unmatched_webhook_events"
             />
         </div>
     </UCard>

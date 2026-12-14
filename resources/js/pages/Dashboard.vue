@@ -1,195 +1,102 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
-import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
-import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
-import { displayUserAmount, formatDate } from '@/lib/format';
-import { generationCharge } from '@/composables/useGenerationCharge';
+import { computed, onMounted, ref } from 'vue';
+import { Head, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
-import { dashboard } from '@/routes';
-import { create, index, show } from '@/routes/generations';
-import type { CreditBalance, CreditPack, Generation } from '@/types';
+import { useGenerationRetry } from '@/composables/useGenerationRetry';
+import type {
+    CreditBalance,
+    CreditPack,
+    Generation,
+    PaginatedGenerations,
+} from '@/types';
+import GenerationDetailModal from '@/components/GenerationDetailModal.vue';
+import GenerationGallery from '@/components/GenerationGallery.vue';
 
 const props = defineProps<{
-    recentGenerations: Generation[];
+    generations: PaginatedGenerations;
+    sizes: string[];
+    qualities: string[];
+    maximumReferenceImages: number;
     creditBalance: CreditBalance;
     creditPack: CreditPack;
 }>();
 
+const page = usePage();
+const { clearRetryTarget, setRetryTarget } = useGenerationRetry();
+
 useGenerationLiveProps({
-    channel: `users.${usePage().props.auth.user.id}.generations`,
-    props: ['recentGenerations'],
+    channel: `users.${page.props.auth.user.id}.generations`,
+    props: ['generations'],
     active: () =>
-        props.recentGenerations.some((generation) =>
+        props.generations.data.some((generation) =>
             ['queued', 'processing'].includes(generation.status),
         ),
 });
 
-defineOptions({
-    layout: {
-        breadcrumbs: [
-            {
-                title: trans('Dashboard'),
-                href: dashboard(),
-            },
-        ],
-    },
+const showDetailModal = ref(false);
+const selectedUuid = ref<string | null>(null);
+
+const selectedGeneration = computed<Generation | null>(
+    () =>
+        props.generations.data.find(
+            (generation) => generation.uuid === selectedUuid.value,
+        ) ?? null,
+);
+
+const handleSelectGeneration = (generation: Generation): void => {
+    selectedUuid.value = generation.uuid;
+    showDetailModal.value = true;
+};
+
+const handleRetryGeneration = (generation: Generation): void => {
+    setRetryTarget(generation);
+    showDetailModal.value = false;
+};
+
+setLayoutProps({
+    sizes: props.sizes,
+    qualities: props.qualities,
+    maximumReferenceImages: props.maximumReferenceImages,
+    creditBalance: props.creditBalance,
+    creditPack: props.creditPack,
 });
+
+onMounted(() => clearRetryTarget());
 </script>
 
 <template>
-    <Head :title="$t('Dashboard')" />
+    <div class="mx-auto w-full max-w-[96rem] p-4 sm:p-6 lg:p-8">
+        <Head :title="$t('History')" />
 
-    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
-        <UPageHeader
-            :title="$t('Dashboard')"
-            :description="
-                $t('Start a new image or check your latest generation results.')
-            "
+        <header
+            class="mb-6 flex flex-col gap-2 border-b border-muted pb-5 sm:flex-row sm:items-end sm:justify-between"
+        >
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{ $t('History') }}
+            </h1>
+            <p class="text-sm text-muted tabular-nums">
+                {{
+                    $t(
+                        generations.total === 1
+                            ? ':count generation'
+                            : ':count generations',
+                        {
+                            count: String(generations.total),
+                        },
+                    )
+                }}
+            </p>
+        </header>
+
+        <GenerationGallery
+            :generations="generations"
+            @select="handleSelectGeneration"
         />
 
-        <div class="flex flex-wrap gap-3">
-            <UButton
-                :to="create.url()"
-                icon="i-lucide-sparkles"
-                :label="$t('Generate an image')"
-            />
-            <UButton
-                :to="index.url()"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-history"
-                :label="$t('View generation history')"
-            />
-        </div>
-
-        <CreditBalancePanel
-            :balance="creditBalance"
-            :pack="creditPack"
-            class="mt-6"
+        <GenerationDetailModal
+            v-model:open="showDetailModal"
+            :generation="selectedGeneration"
+            @retry="handleRetryGeneration"
         />
-
-        <section class="recent-section" aria-labelledby="recent-heading">
-            <div class="recent-heading">
-                <h2 id="recent-heading">{{ $t('Recent generations') }}</h2>
-                <UButton
-                    :to="index.url()"
-                    color="neutral"
-                    variant="ghost"
-                    trailing-icon="i-lucide-arrow-right"
-                    :label="$t('View all')"
-                />
-            </div>
-
-            <div v-if="recentGenerations.length === 0" class="recent-empty">
-                <UIcon name="i-lucide-images" class="size-9 text-dimmed" />
-                <p class="text-sm text-muted">
-                    {{ $t('Your submitted image requests will appear here.') }}
-                </p>
-                <UButton
-                    :to="create.url()"
-                    :label="$t('Start your first generation')"
-                />
-            </div>
-
-            <div v-else class="history-list">
-                <article
-                    v-for="generation in recentGenerations"
-                    :key="generation.uuid"
-                    class="history-row"
-                >
-                    <Link
-                        v-if="generation.image_url"
-                        :href="show.url(generation.uuid)"
-                        :aria-label="$t('View generation')"
-                        class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                        <img
-                            :src="generation.image_url"
-                            alt=""
-                            loading="lazy"
-                            class="history-thumb"
-                        />
-                    </Link>
-                    <div v-else class="history-thumb-placeholder">
-                        <UIcon name="i-lucide-image" class="size-6" />
-                    </div>
-
-                    <div class="history-main">
-                        <div class="history-status">
-                            <GenerationStatusBadges
-                                :status="generation.status"
-                                :stalled="generation.stalled"
-                            />
-                            <span class="history-date">{{
-                                $t('Submitted :date', {
-                                    date: formatDate(generation.created_at),
-                                })
-                            }}</span>
-                        </div>
-                        <Link
-                            :href="show.url(generation.uuid)"
-                            class="history-prompt"
-                            >{{ generation.prompt }}</Link
-                        >
-                        <p class="history-meta">
-                            {{ generation.size.replace('x', ' × ') }} ·
-                            {{
-                                $t(
-                                    generation.quality.charAt(0).toUpperCase() +
-                                        generation.quality.slice(1),
-                                )
-                            }}
-                        </p>
-                    </div>
-
-                    <div class="history-charge">
-                        <div>
-                            <p class="history-charge-label">
-                                {{
-                                    generationCharge(generation).kind ===
-                                    'actual'
-                                        ? $t('Actual charge')
-                                        : generationCharge(generation).kind ===
-                                            'reservation'
-                                          ? $t('Reserved maximum')
-                                          : $t('Nominal estimate')
-                                }}
-                            </p>
-                            <p class="history-amount">
-                                ${{
-                                    displayUserAmount(
-                                        generationCharge(generation).amount,
-                                    )
-                                }}
-                            </p>
-                            <p class="history-note">
-                                {{
-                                    generationCharge(generation).kind ===
-                                    'actual'
-                                        ? $t('Based on actual token usage.')
-                                        : generationCharge(generation).kind ===
-                                            'reservation'
-                                          ? $t(
-                                                'Held until the final result; unused credits are released.',
-                                            )
-                                          : $t(
-                                                'Before actual token usage is known.',
-                                            )
-                                }}
-                            </p>
-                        </div>
-                        <UButton
-                            :to="show.url(generation.uuid)"
-                            color="neutral"
-                            variant="ghost"
-                            trailing-icon="i-lucide-arrow-right"
-                            :label="$t('View generation')"
-                            class="history-charge-action"
-                        />
-                    </div>
-                </article>
-            </div>
-        </section>
     </div>
 </template>

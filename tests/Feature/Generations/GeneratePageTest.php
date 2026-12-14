@@ -1,24 +1,23 @@
 <?php
 
+use App\Models\Generation;
 use App\Models\User;
-use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\actingAs;
 
-test('guests are redirected from Generate to login', function () {
-    $this->get(route('generations.create'))->assertRedirect(route('login'));
-});
-
-test('authenticated users can view the Generate configuration', function () {
+test('the retired generation pages are not routable', function () {
+    $generation = Generation::factory()->create();
     $user = User::factory()->create();
 
+    $this->get('/generate')->assertNotFound();
+    $this->get('/generations')->assertStatus(405);
+    $this->get('/generations/'.$generation->uuid)->assertNotFound();
+    $this->get('/generations/'.$generation->uuid.'/retry')->assertStatus(405);
+
     actingAs($user)
-        ->get(route('generations.create'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Generate')
-            ->where('sizes', ['1024x1024', '1536x1024', '1024x1536'])
-            ->where('qualities', ['low', 'medium', 'high'])
-            ->where('maximumReferenceImages', 4)
-        );
+        ->get('/generate')
+        ->assertNotFound();
+    $this->get('/generations')->assertStatus(405);
+    $this->get('/generations/'.$generation->uuid)->assertNotFound();
+    $this->get('/generations/'.$generation->uuid.'/retry')->assertStatus(405);
 });

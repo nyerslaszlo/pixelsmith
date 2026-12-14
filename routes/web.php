@@ -17,12 +17,9 @@ Route::post('webhooks/pixelforge', PixelforgeWebhookController::class)->name('we
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::post('credit-purchases', [CreditPurchaseController::class, 'store'])->name('credit-purchases.store');
-    Route::get('generate', [GenerationController::class, 'create'])->name('generations.create');
     Route::post('generations', [GenerationController::class, 'store'])->name('generations.store');
-    Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
-    Route::get('generations/{generation}/retry', [GenerationRetryController::class, 'create'])->name('generations.retry.create');
     Route::post('generations/{generation}/retry', [GenerationRetryController::class, 'store'])->name('generations.retry.store');
-    Route::get('generations/{generation}', [GenerationController::class, 'show'])->name('generations.show');
+    Route::get('generations/{generation}/diagnostics', [GenerationController::class, 'diagnostics'])->name('generations.diagnostics');
     Route::post('generations/quote', GenerationQuoteController::class)
         ->name('generations.quote')
         ->middleware('throttle:generation-quotes');

@@ -1,38 +1,40 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { ref, watch } from 'vue';
 import { displayUserAmount } from '@/lib/format';
 import { store } from '@/routes/credit-purchases';
 import type { CreditBalance, CreditPack } from '@/types';
 
-defineProps<{
-    balance: CreditBalance;
-    pack: CreditPack;
-}>();
-
-const emit = defineEmits<{
-    purchased: [];
-}>();
+const props = withDefaults(
+    defineProps<{
+        balance: CreditBalance;
+        pack: CreditPack;
+        compact?: boolean;
+    }>(),
+    {
+        compact: false,
+    },
+);
 
 const isOpen = ref(false);
-const submitting = ref(false);
+const isSubmitting = ref(false);
 const purchaseUuid = ref('');
 const purchaseError = ref('');
 
-watch(isOpen, (open) => {
-    if (!open) {
-        return;
-    }
+const containerClass = computed(() =>
+    props.compact
+        ? 'flex items-center justify-between gap-3 rounded-lg border border-muted bg-elevated/40 p-3'
+        : 'mt-6 flex flex-col gap-5 rounded-xl border border-muted bg-elevated/30 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6',
+);
+const amountClass = computed(() =>
+    props.compact
+        ? 'mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums'
+        : 'mt-2 text-4xl font-semibold tracking-[-0.035em] text-highlighted tabular-nums',
+);
 
-    purchaseUuid.value = crypto.randomUUID();
-    purchaseError.value = '';
-});
-
-function purchaseCredits(): void {
-    if (submitting.value) {
-        return;
-    }
+const handlePurchase = (): void => {
+    if (isSubmitting.value) return;
 
     purchaseError.value = '';
     router.post(
@@ -41,7 +43,7 @@ function purchaseCredits(): void {
         {
             preserveScroll: true,
             onStart: () => {
-                submitting.value = true;
+                isSubmitting.value = true;
             },
             onSuccess: () => {
                 isOpen.value = false;
@@ -55,32 +57,41 @@ function purchaseCredits(): void {
                     );
             },
             onFinish: () => {
-                submitting.value = false;
+                isSubmitting.value = false;
             },
         },
     );
-}
+};
+
+watch(isOpen, (open: boolean) => {
+    if (!open) return;
+
+    purchaseUuid.value = crypto.randomUUID();
+    purchaseError.value = '';
+});
+
+const emit = defineEmits<{
+    purchased: [];
+}>();
 </script>
 
 <template>
-    <section
-        aria-labelledby="credit-balance-heading"
-        class="mt-6 flex flex-col gap-5 rounded-xl border border-muted bg-elevated/30 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6"
-    >
+    <section aria-labelledby="credit-balance-heading" :class="containerClass">
         <div>
             <div class="flex items-baseline gap-3">
                 <h2
                     id="credit-balance-heading"
-                    class="text-sm font-medium text-muted"
+                    class="text-sm font-medium whitespace-nowrap text-muted"
                 >
                     {{ $t('Available credits') }}
                 </h2>
-                <span class="h-px w-6 bg-muted" aria-hidden="true"></span>
+                <span
+                    v-if="!compact"
+                    aria-hidden="true"
+                    class="h-px w-6 bg-muted"
+                ></span>
             </div>
-            <p
-                aria-live="polite"
-                class="mt-2 text-4xl font-semibold tracking-[-0.035em] text-highlighted tabular-nums"
-            >
+            <p aria-live="polite" :class="amountClass">
                 <data :value="balance.available"
                     >${{ displayUserAmount(balance.available) }}</data
                 >
@@ -105,13 +116,14 @@ function purchaseCredits(): void {
                         'Review the credit pack before adding it to your balance. No payment will be taken.',
                     )
                 "
-                :dismissible="!submitting"
-                :close="!submitting"
+                :dismissible="!isSubmitting"
+                :close="!isSubmitting"
             >
                 <UButton
                     icon="i-lucide-plus"
                     :label="$t('Buy credits')"
-                    class="w-full sm:w-auto"
+                    :size="compact ? 'sm' : 'md'"
+                    :class="compact ? 'w-auto' : 'w-full sm:w-auto'"
                 />
                 <template #body>
                     <div class="space-y-4">
@@ -159,25 +171,28 @@ function purchaseCredits(): void {
                             color="neutral"
                             variant="outline"
                             :label="$t('Cancel')"
-                            :disabled="submitting"
-                            class="w-full sm:w-auto"
+                            :disabled="isSubmitting"
                             @click="isOpen = false"
+                            class="w-full sm:w-auto"
                         />
                         <UButton
                             icon="i-lucide-check"
-                            :loading="submitting"
+                            :loading="isSubmitting"
                             :label="
                                 $t('Add :amount credits', {
                                     amount: `$${displayUserAmount(pack.amount)}`,
                                 })
                             "
+                            @click="handlePurchase"
                             class="w-full sm:w-auto"
-                            @click="purchaseCredits"
                         />
                     </div>
                 </template>
             </UModal>
-            <p class="max-w-xs text-xs leading-5 text-muted sm:text-right">
+            <p
+                v-if="!compact"
+                class="max-w-xs text-xs leading-5 text-muted sm:text-right"
+            >
                 {{
                     $t('Simulated US dollars. Purchases are not real payments.')
                 }}

@@ -5,9 +5,11 @@ import ui from '@nuxt/ui/vue-plugin';
 import { i18nVue } from 'laravel-vue-i18n';
 import { createApp, createSSRApp, defineComponent, h } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
+import AdminLayout from '@/layouts/AdminLayout.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
+import StudioLayout from '@/layouts/StudioLayout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 
 configureEcho({
@@ -39,6 +41,10 @@ void createInertiaApp({
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
+            case name.startsWith('admin/'):
+                return AdminLayout;
+            case name === 'Dashboard':
+                return StudioLayout;
             default:
                 return AppLayout;
         }

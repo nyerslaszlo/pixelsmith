@@ -47,11 +47,11 @@ test('repeated purchase confirmations return the original entry and add credits 
     ])->assertInertiaFlash('creditPurchase.duplicate', false);
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('credit-purchases.store'), [
             'idempotency_uuid' => $purchaseUuid,
         ])
-        ->assertRedirect(route('generations.create'))
+        ->assertRedirect(route('dashboard'))
         ->assertInertiaFlash('creditPurchase.idempotency_uuid', $purchaseUuid)
         ->assertInertiaFlash('creditPurchase.amount', '12.345678912')
         ->assertInertiaFlash('creditPurchase.duplicate', true)

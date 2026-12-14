@@ -32,9 +32,9 @@ test('a user is limited to ten submissions per minute with an actionable rejecti
     }
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
-        ->assertRedirect(route('generations.create'))
+        ->assertRedirect(route('dashboard'))
         ->assertSessionHasErrors([
             'submission' => 'You have submitted too many generations. Try again in 60 seconds.',
         ]);
@@ -62,7 +62,7 @@ test('the application is limited to thirty submissions per minute', function () 
     }
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'The application is receiving too many generation requests. Try again in 60 seconds.',
@@ -84,7 +84,7 @@ test('a user cannot submit more than two active generations', function () {
     }
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You already have 2 active generations. Wait for one to finish before submitting another.',
@@ -110,7 +110,7 @@ test('a user is limited to fifty accepted generations per UTC day', function () 
     ]);
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You have reached your daily generation limit. Try again after midnight UTC.',
@@ -138,7 +138,7 @@ test('the application daily generation limit rejects new work safely', function 
     ]);
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'The application has reached its daily generation limit. Try again after midnight UTC.',
@@ -192,7 +192,7 @@ test('only provider accepted work consumes the daily quota including accepted la
         ->and($acceptedFailure->accepted_at)->not->toBeNull();
 
     actingAs($user)
-        ->from(route('generations.create'))
+        ->from(route('dashboard'))
         ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You have reached your daily generation limit. Try again after midnight UTC.',

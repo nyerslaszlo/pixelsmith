@@ -217,12 +217,10 @@ test('a failed signed event retains sanitized admin history and can be retried',
         ->and($generation->refresh()->status)->toBe(GenerationStatus::Processing);
 
     actingAs(User::factory()->admin()->create())
-        ->get(route('generations.show', $generation))
+        ->getJson(route('generations.diagnostics', $generation))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('generation.diagnostics.webhook_events.0.processing_state', 'failed')
-            ->where('generation.diagnostics.webhook_events.0.processing_error', 'The signed event could not be processed; provider retry is required.')
-        );
+        ->assertJsonPath('generation.diagnostics.webhook_events.0.processing_state', 'failed')
+        ->assertJsonPath('generation.diagnostics.webhook_events.0.processing_error', 'The signed event could not be processed; provider retry is required.');
 
     postSignedPixelforgeWebhook($this, $event)->assertOk();
 
@@ -482,7 +480,7 @@ test('receipts retain sanitized diagnostics without credentials signatures or pr
         ->not->toContain('Bearer must-not-be-stored', 'token-must-not-be-stored', 'Sensitive provider detail', 'signed-secret');
 });
 
-test('a committed provider event refreshes Dashboard History and Detail live props', function () {
+test('a committed provider event refreshes Dashboard gallery live props', function () {
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
     $generation = Generation::factory()->create(['status' => GenerationStatus::Processing]);
     $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
@@ -493,24 +491,10 @@ test('a committed provider event refreshes Dashboard History and Detail live pro
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('recentGenerations.0.uuid', $generation->uuid)
-            ->where('recentGenerations.0.status', 'succeeded')
-            ->where('recentGenerations.0.actual_user_charge', '0.381887500')
-        );
-    $this->get(route('generations.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
             ->where('generations.data.0.uuid', $generation->uuid)
             ->where('generations.data.0.status', 'succeeded')
             ->where('generations.data.0.actual_user_charge', '0.381887500')
-        );
-    $this->get(route('generations.show', $generation))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('generation.uuid', $generation->uuid)
-            ->where('generation.status', 'succeeded')
-            ->where('generation.actual_user_charge', '0.381887500')
-            ->where('generation.image_url', 'https://pixelforge.example/signed-result.png')
+            ->where('generations.data.0.image_url', 'https://pixelforge.example/signed-result.png')
         );
 });
 
