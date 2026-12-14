@@ -79,8 +79,8 @@ class UsageReportRepository
     /** @param array<string, mixed> $payload */
     private function validateDailyRowsAndTotals(array $payload, string $startDate, string $endDate): void
     {
-        $start = CarbonImmutable::parse($startDate);
-        $end = CarbonImmutable::parse($endDate);
+        $start = CarbonImmutable::parse($startDate, 'UTC');
+        $end = CarbonImmutable::parse($endDate, 'UTC');
         $expectedDays = (int) $start->diffInDays($end) + 1;
         $days = $payload['data'];
 

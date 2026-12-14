@@ -12,7 +12,7 @@ class FinancialReportRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if (! $this->has('end_date')) {
-            $this->merge(['end_date' => now()->toDateString()]);
+            $this->merge(['end_date' => now('UTC')->toDateString()]);
         }
 
         if (! $this->has('start_date')) {

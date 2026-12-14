@@ -24,8 +24,8 @@ class FinancialReport
      */
     public function build(string $startDate, string $endDate, ?int $userId, ?array $usage): array
     {
-        $rangeStart = CarbonImmutable::parse($startDate)->startOfDay();
-        $rangeEnd = CarbonImmutable::parse($endDate)->startOfDay();
+        $rangeStart = CarbonImmutable::parse($startDate, 'UTC')->startOfDay();
+        $rangeEnd = CarbonImmutable::parse($endDate, 'UTC')->startOfDay();
         $generations = Generation::query()
             ->select([
                 'id', 'uuid', 'user_id', 'status', 'usage', 'actual_user_charge',
