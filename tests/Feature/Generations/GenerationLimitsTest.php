@@ -28,12 +28,12 @@ test('a user is limited to ten submissions per minute with an actionable rejecti
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
+        actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     }
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertRedirect(route('generations.create'))
         ->assertSessionHasErrors([
             'submission' => 'You have submitted too many generations. Try again in 60 seconds.',
@@ -58,12 +58,12 @@ test('the application is limited to thirty submissions per minute', function () 
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 30; $attempt++) {
-        actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
+        actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     }
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'The application is receiving too many generation requests. Try again in 60 seconds.',
         ]);
@@ -80,12 +80,12 @@ test('a user cannot submit more than two active generations', function () {
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 2; $attempt++) {
-        actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
+        actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     }
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You already have 2 active generations. Wait for one to finish before submitting another.',
         ]);
@@ -111,7 +111,7 @@ test('a user is limited to fifty accepted generations per UTC day', function () 
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You have reached your daily generation limit. Try again after midnight UTC.',
         ]);
@@ -139,7 +139,7 @@ test('the application daily generation limit rejects new work safely', function 
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'The application has reached its daily generation limit. Try again after midnight UTC.',
         ]);
@@ -177,14 +177,14 @@ test('only provider accepted work consumes the daily quota including accepted la
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
+    actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     $rejected = Generation::query()->sole();
     (new SubmitGeneration($rejected->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
     expect($rejected->refresh()->status)->toBe(GenerationStatus::Failed)
         ->and($rejected->accepted_at)->toBeNull();
 
-    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
+    actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     $acceptedFailure = Generation::query()->whereKeyNot($rejected->id)->sole();
     (new SubmitGeneration($acceptedFailure->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
@@ -193,7 +193,7 @@ test('only provider accepted work consumes the daily quota including accepted la
 
     actingAs($user)
         ->from(route('generations.create'))
-        ->post(route('generations.store'), confirmPixelforgeQuote($user, pixelforgeSubmissionInput()))
+        ->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))
         ->assertSessionHasErrors([
             'submission' => 'You have reached your daily generation limit. Try again after midnight UTC.',
         ]);
@@ -217,7 +217,7 @@ test('a queued submission waits for global active-generation capacity without ca
     for ($attempt = 0; $attempt < 4; $attempt++) {
         $queuedUser = User::factory()->create();
         actingAs($queuedUser)
-            ->post(route('generations.store'), confirmPixelforgeQuote($queuedUser, pixelforgeSubmissionInput()))
+            ->post(route('generations.store'), confirmFundedPixelforgeQuote($queuedUser, pixelforgeSubmissionInput()))
             ->assertRedirect();
     }
 

@@ -11,6 +11,10 @@ defineProps<{
     pack: CreditPack;
 }>();
 
+const emit = defineEmits<{
+    purchased: [];
+}>();
+
 const isOpen = ref(false);
 const submitting = ref(false);
 const purchaseUuid = ref('');
@@ -41,6 +45,7 @@ function purchaseCredits(): void {
             },
             onSuccess: () => {
                 isOpen.value = false;
+                emit('purchased');
             },
             onError: (errors) => {
                 purchaseError.value =
@@ -76,6 +81,16 @@ function purchaseCredits(): void {
                 <data :value="balance.available"
                     >${{ displayDecimal(balance.available) }}</data
                 >
+            </p>
+            <p
+                v-if="balance.reserved !== '0.000000000'"
+                class="text-sm font-medium text-default tabular-nums"
+            >
+                {{
+                    $t(':amount reserved for active generations', {
+                        amount: `$${displayDecimal(balance.reserved)}`,
+                    })
+                }}
             </p>
             <p class="max-w-prose text-xs leading-5 text-muted">
                 {{

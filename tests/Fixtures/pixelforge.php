@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CreditEntry;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -62,4 +63,19 @@ function confirmPixelforgeQuote(User $user, array $input): array
         ...$input,
         'quote_token' => $quote->json('quote_token'),
     ];
+}
+
+/**
+ * Fund legacy submission tests while reserving new affordability boundaries for explicit test arrangement.
+ *
+ * @param  array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string}  $input
+ * @return array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string, quote_token: string}
+ */
+function confirmFundedPixelforgeQuote(User $user, array $input): array
+{
+    if (! CreditEntry::query()->whereBelongsTo($user)->exists()) {
+        CreditEntry::factory()->for($user)->create(['amount' => '1000000.000000000']);
+    }
+
+    return confirmPixelforgeQuote($user, $input);
 }

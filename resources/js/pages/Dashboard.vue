@@ -153,15 +153,22 @@ defineOptions({
                                 {{
                                     generation.actual_user_charge !== null
                                         ? $t('Actual charge')
-                                        : $t('Nominal estimate')
+                                        : generation.reservation?.state ===
+                                            'active'
+                                          ? $t('Reserved maximum')
+                                          : $t('Nominal estimate')
                                 }}
                             </p>
                             <p class="history-amount">
                                 ${{
                                     displayDecimal(
                                         generation.actual_user_charge ??
-                                            generation.quote.estimates.nominal
-                                                .user_charge,
+                                            (generation.reservation?.state ===
+                                            'active'
+                                                ? generation.reservation
+                                                      .maximum_amount
+                                                : generation.quote.estimates
+                                                      .nominal.user_charge),
                                     )
                                 }}
                             </p>
@@ -169,9 +176,14 @@ defineOptions({
                                 {{
                                     generation.actual_user_charge !== null
                                         ? $t('Based on actual token usage.')
-                                        : $t(
-                                              'Before actual token usage is known.',
-                                          )
+                                        : generation.reservation?.state ===
+                                            'active'
+                                          ? $t(
+                                                'Held until the final result; unused credits are released.',
+                                            )
+                                          : $t(
+                                                'Before actual token usage is known.',
+                                            )
                                 }}
                             </p>
                         </div>

@@ -132,7 +132,10 @@ defineOptions({
                                     ? $t('Actual charge')
                                     : generation.status === 'failed'
                                       ? $t('Charge')
-                                      : $t('Estimated charge')
+                                      : generation.reservation?.state ===
+                                          'active'
+                                        ? $t('Reserved maximum')
+                                        : $t('Estimated charge')
                             }}
                         </p>
                         <p
@@ -151,6 +154,18 @@ defineOptions({
                                     >${{
                                         displayDecimal(
                                             generation.actual_user_charge,
+                                        )
+                                    }}</template
+                                >
+                                <template
+                                    v-else-if="
+                                        generation.reservation?.state ===
+                                        'active'
+                                    "
+                                    >${{
+                                        displayDecimal(
+                                            generation.reservation
+                                                .maximum_amount,
                                         )
                                     }}</template
                                 >
@@ -173,9 +188,14 @@ defineOptions({
                                 {{
                                     generation.status === 'succeeded'
                                         ? $t('Based on actual token usage.')
-                                        : $t(
-                                              'Final charge depends on actual token usage.',
-                                          )
+                                        : generation.reservation?.state ===
+                                            'active'
+                                          ? $t(
+                                                'Held until the final result; unused credits are released.',
+                                            )
+                                          : $t(
+                                                'Final charge depends on actual token usage.',
+                                            )
                                 }}
                             </p>
                         </template>

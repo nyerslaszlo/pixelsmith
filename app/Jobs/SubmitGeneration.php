@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
-use App\Enums\GenerationStatus;
 use App\Events\GenerationUpdated;
 use App\Generations\MergeProviderGeneration;
 use App\Jobs\Concerns\InteractsWithPixelforgeJobs;
@@ -79,7 +78,7 @@ class SubmitGeneration implements ShouldQueue
             return;
         } catch (ConnectionException) {
             $this->recordProviderAttempt($backgroundJob);
-            $this->retry($backgroundJob, SubmissionFailure::network());
+            $this->retry($backgroundJob, SubmissionFailure::network(), $merge);
 
             return;
         }
@@ -90,12 +89,12 @@ class SubmitGeneration implements ShouldQueue
             $failure = SubmissionFailure::fromResponse($response);
 
             if ($failure->isTransient()) {
-                $this->retry($backgroundJob, $failure);
+                $this->retry($backgroundJob, $failure, $merge);
 
                 return;
             }
 
-            $this->failSubmission($backgroundJob, $failure);
+            $this->failSubmission($backgroundJob, $failure, $merge);
 
             return;
         }
@@ -126,12 +125,12 @@ class SubmitGeneration implements ShouldQueue
         });
     }
 
-    private function retry(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
+    private function retry(BackgroundJob $backgroundJob, SubmissionFailure $failure, MergeProviderGeneration $merge): void
     {
         $maximumAttempts = (int) config('pixelforge.retries.maximum_attempts');
 
         if ($backgroundJob->attempts >= $maximumAttempts && ! $failure->ambiguous) {
-            $this->failSubmission($backgroundJob, $failure);
+            $this->failSubmission($backgroundJob, $failure, $merge);
 
             return;
         }
@@ -165,9 +164,9 @@ class SubmitGeneration implements ShouldQueue
         $this->release($delay);
     }
 
-    private function failSubmission(BackgroundJob $backgroundJob, SubmissionFailure $failure): void
+    private function failSubmission(BackgroundJob $backgroundJob, SubmissionFailure $failure, MergeProviderGeneration $merge): void
     {
-        DB::transaction(function () use ($backgroundJob, $failure): void {
+        DB::transaction(function () use ($backgroundJob, $failure, $merge): void {
             $generation = Generation::query()
                 ->whereKey($backgroundJob->generation_id)
                 ->lockForUpdate()
@@ -188,16 +187,7 @@ class SubmitGeneration implements ShouldQueue
                 return;
             }
 
-            $generation->update([
-                'status' => GenerationStatus::Failed,
-                'stalled' => false,
-                'provider_error_code' => $failure->code === 'unexpected_provider_response' ? null : $failure->code,
-                'usage' => null,
-                'actual_provider_cost' => '0.000000000',
-                'actual_user_charge' => '0.000000000',
-                'completed_at' => now(),
-            ]);
-            DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
+            $merge->fail($generation, $failure->code);
         });
     }
 

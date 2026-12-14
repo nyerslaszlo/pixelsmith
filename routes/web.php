@@ -21,7 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', function (Request $request, CreditBalanceService $creditBalances) {
         $recentGenerations = Generation::query()
             ->whereBelongsTo($request->user())
-            ->with(['latestBackgroundJob', 'retryOf'])
+            ->with(['latestBackgroundJob', 'retryOf', 'creditReservation'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(5)

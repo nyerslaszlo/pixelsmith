@@ -47,7 +47,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     Queue::fake([SubmitGeneration::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
-    $input = confirmPixelforgeQuote($user, submissionInput());
+    $input = confirmFundedPixelforgeQuote($user, submissionInput());
     Event::fake([GenerationUpdated::class]);
 
     actingAs($user)->post(route('generations.store'), $input)
@@ -106,7 +106,7 @@ test('the submission job sends stable provider identity and records acceptance s
     Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
+    actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
@@ -159,7 +159,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
+    actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $generation->update([
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
@@ -230,7 +230,7 @@ test('a terminal idempotent replay stores its result and exact charges', functio
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
 
-    actingAs($user)->post(route('generations.store'), confirmPixelforgeQuote($user, submissionInput()));
+    actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
     (new SubmitGeneration($backgroundJob->id))->handle(
@@ -256,7 +256,7 @@ test('provider work remains undispatched until the outer transaction commits', f
     Queue::fake([SubmitGeneration::class]);
     $user = User::factory()->create();
 
-    $input = confirmPixelforgeQuote($user, submissionInput());
+    $input = confirmFundedPixelforgeQuote($user, submissionInput());
     DB::beginTransaction();
     actingAs($user)->post(route('generations.store'), $input)->assertRedirect();
     Queue::assertNothingPushed();
@@ -336,10 +336,7 @@ test('submission snapshots the confirmed quote even when current pricing changes
     Queue::fake([SubmitGeneration::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
-    $input = submissionInput();
-    $input['quote_token'] = actingAs($user)->postJson(route('generations.quote'), $input)
-        ->assertOk()
-        ->json('quote_token');
+    $input = confirmFundedPixelforgeQuote($user, submissionInput());
     ApplicationSetting::current()->update(['markup_percentage' => '90']);
     Cache::forget('pixelforge:public-pricing');
 

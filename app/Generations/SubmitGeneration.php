@@ -2,6 +2,7 @@
 
 namespace App\Generations;
 
+use App\Credits\CreditBalanceService;
 use App\Enums\BackgroundJobType;
 use App\Events\GenerationUpdated;
 use App\Jobs\SubmitGeneration as SubmitGenerationJob;
@@ -20,6 +21,7 @@ class SubmitGeneration
 {
     public function __construct(
         private QuoteConfirmationRepository $quotes,
+        private CreditBalanceService $creditBalances,
     ) {}
 
     public function handle(User $user, GenerationInput $input, string $submissionUuid, string $quoteToken, ?Generation $retryOf = null): Generation
@@ -47,6 +49,7 @@ class SubmitGeneration
             $this->ensureWithinGenerationLimits($user);
 
             $generation = $this->create($user, $input, $submissionUuid, $quote, $retryOf);
+            $this->creditBalances->reserve($user, $generation, $generation->maximum_user_charge);
             $backgroundJob = $generation->backgroundJobs()->create([
                 'user_id' => $user->id,
                 'type' => BackgroundJobType::Submission,

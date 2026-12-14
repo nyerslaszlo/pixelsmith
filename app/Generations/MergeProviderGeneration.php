@@ -2,6 +2,7 @@
 
 namespace App\Generations;
 
+use App\Credits\CreditBalanceService;
 use App\Enums\GenerationStatus;
 use App\Events\GenerationUpdated;
 use App\Models\Generation;
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\Validator;
  */
 class MergeProviderGeneration
 {
-    public function __construct(private GenerationPricingCalculator $calculator) {}
+    public function __construct(
+        private GenerationPricingCalculator $calculator,
+        private CreditBalanceService $creditBalances,
+    ) {}
 
     /**
      * Apply a provider snapshot to an already locked Generation in the caller's transaction.
@@ -84,11 +88,32 @@ class MergeProviderGeneration
 
         $generation->save();
 
+        if ($incoming === GenerationStatus::Succeeded) {
+            $this->creditBalances->settle($generation, (string) $generation->actual_user_charge);
+        } elseif ($incoming === GenerationStatus::Failed) {
+            $this->creditBalances->release($generation);
+        }
+
         if ($generation->wasChanged()) {
             DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
         }
 
         return $generation;
+    }
+
+    public function fail(Generation $generation, string $providerErrorCode): void
+    {
+        $generation->update([
+            'status' => GenerationStatus::Failed,
+            'stalled' => false,
+            'provider_error_code' => $providerErrorCode === 'unexpected_provider_response' ? null : $providerErrorCode,
+            'usage' => null,
+            'actual_provider_cost' => '0.000000000',
+            'actual_user_charge' => '0.000000000',
+            'completed_at' => now(),
+        ]);
+        $this->creditBalances->release($generation);
+        DB::afterCommit(fn () => GenerationUpdated::dispatch($generation));
     }
 
     /** @return array<string, array<int, string>> */
