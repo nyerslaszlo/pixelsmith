@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import { router } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { trans } from 'laravel-vue-i18n';
-import UserInfo from '@/components/UserInfo.vue';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
+import UserInfo from '@/components/UserInfo.vue';
 
-const props = defineProps<{
+defineProps<{
     user: User;
     content?: Record<string, unknown>;
 }>();
+
+const handleLogout = (): void => {
+    router.flushAll();
+    router.post(logout().url);
+};
 
 const items = computed<DropdownMenuItem[][]>(() => [
     [
@@ -30,17 +35,12 @@ const items = computed<DropdownMenuItem[][]>(() => [
         },
     ],
 ]);
-
-function handleLogout() {
-    router.flushAll();
-    router.post(logout().url);
-}
 </script>
 
 <template>
     <UDropdownMenu
         :items="items"
-        :content="{ align: 'end', ...props.content }"
+        :content="{ align: 'end', ...content }"
         :ui="{ content: 'w-56' }"
     >
         <slot />

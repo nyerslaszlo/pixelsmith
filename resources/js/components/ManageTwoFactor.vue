@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { onUnmounted, ref } from 'vue';
+import { Form } from '@inertiajs/vue3';
+import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
+import { disable, enable } from '@/routes/two-factor';
 import Heading from '@/components/Heading.vue';
 import TwoFactorRecoveryCodes from '@/components/TwoFactorRecoveryCodes.vue';
 import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue';
-import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
-import { disable, enable } from '@/routes/two-factor';
 
 export type Props = {
     canManageTwoFactor?: boolean;
@@ -29,8 +29,8 @@ onUnmounted(() => clearTwoFactorAuthData());
     <div v-if="canManageTwoFactor" class="space-y-6">
         <Heading
             variant="small"
-            title="Two-factor authentication"
-            description="Manage your two-factor authentication settings."
+            :title="$t('Two-factor authentication')"
+            :description="$t('Manage your two-factor authentication settings.')"
         />
 
         <div v-if="!twoFactorEnabled" class="space-y-4">

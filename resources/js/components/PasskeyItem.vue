@@ -6,19 +6,19 @@ const props = defineProps<{
     passkey: Passkey;
 }>();
 
+const isDeleteLoading = ref(false);
+const isOpen = ref(false);
+
+const handleDelete = (): void => {
+    isDeleteLoading.value = true;
+    emit('remove', props.passkey.id, () => {
+        isDeleteLoading.value = false;
+    });
+};
+
 const emit = defineEmits<{
     remove: [id: number, onError: () => void];
 }>();
-
-const isDeleting = ref(false);
-const isOpen = ref(false);
-
-const handleDelete = () => {
-    isDeleting.value = true;
-    emit('remove', props.passkey.id, () => {
-        isDeleting.value = false;
-    });
-};
 </script>
 
 <template>
@@ -39,7 +39,7 @@ const handleDelete = () => {
                         color="neutral"
                         variant="subtle"
                         size="sm"
-                        :label="passkey.authenticator"
+                        :label="passkey.authenticator ?? undefined"
                     />
                 </div>
                 <p class="text-sm text-muted">
@@ -82,9 +82,11 @@ const handleDelete = () => {
                 />
                 <UButton
                     color="error"
-                    :loading="isDeleting"
-                    :disabled="isDeleting"
-                    :label="$t(isDeleting ? 'Removing...' : 'Remove passkey')"
+                    :loading="isDeleteLoading"
+                    :disabled="isDeleteLoading"
+                    :label="
+                        $t(isDeleteLoading ? 'Removing...' : 'Remove passkey')
+                    "
                     @click="handleDelete"
                 />
             </template>

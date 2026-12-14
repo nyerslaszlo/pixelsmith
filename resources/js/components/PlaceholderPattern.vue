@@ -6,9 +6,9 @@ const patternId = `pattern-${useId()}`;
 
 <template>
     <svg
-        class="absolute inset-0 size-full stroke-default/20"
         fill="none"
         aria-hidden="true"
+        class="absolute inset-0 size-full stroke-default/20"
     >
         <defs>
             <pattern

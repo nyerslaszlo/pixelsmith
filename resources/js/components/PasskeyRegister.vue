@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import { usePasskeyRegister } from '@laravel/passkeys/vue';
 import { ref } from 'vue';
+import { usePasskeyRegister } from '@laravel/passkeys/vue';
 
-const emit = defineEmits<{
-    success: [];
-}>();
-
-const getDefaultPasskeyName = () => {
-    const ua = navigator.userAgent;
+const getDefaultPasskeyName = (): string => {
+    const userAgent = navigator.userAgent;
 
     const browser = [
         { pattern: /Edg|Edge/, name: 'Edge' },
@@ -15,7 +11,7 @@ const getDefaultPasskeyName = () => {
         { pattern: /Firefox|FxiOS/, name: 'Firefox' },
         { pattern: /Chrome|CriOS/, name: 'Chrome' },
         { pattern: /Safari/, name: 'Safari' },
-    ].find(({ pattern }) => pattern.test(ua))?.name;
+    ].find(({ pattern }) => pattern.test(userAgent))?.name;
 
     const os = [
         { pattern: /iPhone/, name: 'iPhone' },
@@ -23,13 +19,10 @@ const getDefaultPasskeyName = () => {
         { pattern: /Android/, name: 'Android' },
         { pattern: /Mac/, name: 'Mac' },
         { pattern: /Windows/, name: 'Windows' },
-    ].find(({ pattern }) => pattern.test(ua))?.name;
+    ].find(({ pattern }) => pattern.test(userAgent))?.name;
 
     return [browser, os].filter(Boolean).join(' on ') || '';
 };
-
-const name = ref(getDefaultPasskeyName());
-const showForm = ref(false);
 
 const { register, isLoading, error, isSupported } = usePasskeyRegister({
     onSuccess: () => {
@@ -39,7 +32,10 @@ const { register, isLoading, error, isSupported } = usePasskeyRegister({
     },
 });
 
-const handleSubmit = async () => {
+const showForm = ref(false);
+const name = ref<string>(getDefaultPasskeyName());
+
+const handleSubmit = async (): Promise<void> => {
     if (!name.value.trim()) {
         return;
     }
@@ -47,64 +43,74 @@ const handleSubmit = async () => {
     await register(name.value);
 };
 
-const handleCancel = () => {
+const handleCancel = (): void => {
     showForm.value = false;
     name.value = '';
 };
+
+const emit = defineEmits<{
+    success: [];
+}>();
 </script>
 
 <template>
-    <UAlert
-        v-if="!isSupported"
-        color="warning"
-        variant="soft"
-        :title="$t('Passkeys are not supported in this browser.')"
-    />
+    <div class="contents">
+        <UAlert
+            v-if="!isSupported"
+            color="warning"
+            variant="soft"
+            :title="$t('Passkeys are not supported in this browser.')"
+        />
 
-    <UButton
-        v-else-if="!showForm"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-plus"
-        :label="$t('Add passkey')"
-        @click="showForm = true"
-    />
+        <UButton
+            v-else-if="!showForm"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-plus"
+            :label="$t('Add passkey')"
+            @click="showForm = true"
+        />
 
-    <form
-        v-else
-        class="space-y-4 rounded-lg border border-default bg-muted/50 p-4"
-        @submit.prevent="handleSubmit"
-    >
-        <UFormField
-            name="name"
-            :label="$t('Passkey name')"
-            :description="$t('A name helps you identify this passkey later.')"
-            :error="error"
+        <form
+            v-else
+            @submit.prevent="handleSubmit"
+            class="space-y-4 rounded-lg border border-default bg-muted/50 p-4"
         >
-            <UInput
-                id="passkey-name"
-                v-model="name"
-                type="text"
-                :placeholder="$t('e.g., MacBook Pro, iPhone')"
-                class="w-full"
-                autofocus
-            />
-        </UFormField>
+            <UFormField
+                name="name"
+                :label="$t('Passkey name')"
+                :description="
+                    $t('A name helps you identify this passkey later.')
+                "
+                :error="error ?? undefined"
+            >
+                <UInput
+                    v-model="name"
+                    id="passkey-name"
+                    type="text"
+                    :placeholder="$t('e.g., MacBook Pro, iPhone')"
+                    autofocus
+                    class="w-full"
+                />
+            </UFormField>
 
-        <div class="flex flex-wrap gap-2">
-            <UButton
-                type="submit"
-                :loading="isLoading"
-                :disabled="isLoading || !name.trim()"
-                :label="$t(isLoading ? 'Registering...' : 'Register passkey')"
-            />
-            <UButton
-                type="button"
-                color="neutral"
-                variant="ghost"
-                :label="$t('Cancel')"
-                @click="handleCancel"
-            />
-        </div>
-    </form>
+            <div class="flex flex-wrap gap-2">
+                <UButton
+                    type="submit"
+                    :loading="isLoading"
+                    :disabled="isLoading || !name.trim()"
+                    :label="
+                        $t(isLoading ? 'Registering...' : 'Register passkey')
+                    "
+                />
+                <UButton
+                    type="button"
+                    color="neutral"
+                    variant="ghost"
+                    :label="$t('Cancel')"
+                    @click="handleCancel"
+                />
+            </div>
+        </form>
+    </div>
 </template>

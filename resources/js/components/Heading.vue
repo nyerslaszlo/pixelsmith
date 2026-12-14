@@ -20,10 +20,10 @@ withDefaults(
                     : 'text-2xl font-semibold tracking-tight text-highlighted'
             "
         >
-            {{ $t(title) }}
+            {{ title }}
         </h2>
         <p v-if="description" class="max-w-prose text-sm text-muted">
-            {{ $t(description) }}
+            {{ description }}
         </p>
     </header>
 </template>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
+import type { Passkey } from '@/types/auth';
 import Heading from '@/components/Heading.vue';
 import PasskeyItem from '@/components/PasskeyItem.vue';
 import PasskeyRegister from '@/components/PasskeyRegister.vue';
-import type { Passkey } from '@/types/auth';
 
 export type Props = {
     canManagePasskeys?: boolean;
@@ -16,14 +16,14 @@ withDefaults(defineProps<Props>(), {
     passkeys: () => [],
 });
 
-const handleDelete = (id: number, onError: () => void) => {
+const handleDelete = (id: number, onError: () => void): void => {
     router.delete(destroy.url(id), {
         preserveScroll: true,
         onError,
     });
 };
 
-const handleRegisterSuccess = () => {
+const handleRegisterSuccess = (): void => {
     router.reload();
 };
 </script>
@@ -32,8 +32,8 @@ const handleRegisterSuccess = () => {
     <div v-if="canManagePasskeys" class="space-y-6">
         <Heading
             variant="small"
-            title="Passkeys"
-            description="Manage your passkeys for passwordless sign-in."
+            :title="$t('Passkeys')"
+            :description="$t('Manage your passkeys for passwordless sign-in.')"
         />
 
         <div class="divide-y divide-muted rounded-lg border border-default">

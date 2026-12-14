@@ -2,8 +2,8 @@
 import type { UrlMethodPair } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 import { usePasskeyVerify } from '@laravel/passkeys/vue';
-import InputError from '@/components/InputError.vue';
 import { dashboard } from '@/routes';
+import InputError from '@/components/InputError.vue';
 
 type Props = {
     routes?: {
@@ -46,18 +46,22 @@ const { verify, isLoading, error, isSupported } = usePasskeyVerify({
                 :label="
                     $t(
                         isLoading
-                            ? (props.loadingLabel ?? 'Authenticating...')
-                            : (props.label ?? 'Sign in with a passkey'),
+                            ? (loadingLabel ?? 'Authenticating...')
+                            : (label ?? 'Sign in with a passkey'),
                     )
                 "
                 @click="verify"
             />
-            <InputError v-if="error" :message="error" class="text-center" />
+            <InputError
+                v-if="error"
+                :message="error ?? undefined"
+                class="text-center"
+            />
         </div>
 
         <USeparator
+            :label="$t(separator ?? 'Or continue with email')"
             class="my-6"
-            :label="$t(props.separator ?? 'Or continue with email')"
         />
     </div>
 </template>

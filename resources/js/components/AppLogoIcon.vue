@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 
-defineOptions({
-    inheritAttrs: false,
-});
-
 type Props = {
     className?: HTMLAttributes['class'];
 };
+
+defineOptions({
+    inheritAttrs: false,
+});
 
 defineProps<Props>();
 </script>
@@ -16,8 +16,8 @@ defineProps<Props>();
     <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 40 42"
-        :class="className"
         v-bind="$attrs"
+        :class="className"
     >
         <path
             fill="currentColor"

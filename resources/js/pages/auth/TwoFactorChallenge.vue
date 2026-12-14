@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Form, Head, setLayoutProps } from '@inertiajs/vue3';
 import { computed, ref, watchEffect } from 'vue';
+import { Form, Head, setLayoutProps } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { store } from '@/routes/two-factor/login';
 import type { TwoFactorConfigContent } from '@/types';
@@ -28,31 +28,31 @@ const authConfigContent = computed<TwoFactorConfigContent>(() => {
     };
 });
 
+const handleToggleRecoveryMode = (clearErrors: () => void): void => {
+    showRecoveryInput.value = !showRecoveryInput.value;
+    clearErrors();
+    code.value = [];
+};
+
 watchEffect(() => {
     setLayoutProps({
         title: authConfigContent.value.title,
         description: authConfigContent.value.description,
     });
 });
-
-const toggleRecoveryMode = (clearErrors: () => void): void => {
-    showRecoveryInput.value = !showRecoveryInput.value;
-    clearErrors();
-    code.value = [];
-};
 </script>
 
 <template>
-    <Head :title="$t('Two-factor authentication')" />
-
     <div class="space-y-6">
+        <Head :title="$t('Two-factor authentication')" />
+
         <Form
             v-if="!showRecoveryInput"
             v-bind="store.form()"
-            class="space-y-4"
             reset-on-error
             @error="code = []"
             #default="{ errors, processing, clearErrors }"
+            class="space-y-4"
         >
             <input type="hidden" name="code" :value="code.join('')" />
             <UFormField
@@ -61,8 +61,8 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 class="flex justify-center"
             >
                 <UPinInput
-                    id="otp"
                     v-model="code"
+                    id="otp"
                     :length="6"
                     :disabled="processing"
                     otp
@@ -82,9 +82,9 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                     type="button"
                     color="neutral"
                     variant="link"
-                    class="px-1"
                     :label="authConfigContent.buttonText"
-                    @click="toggleRecoveryMode(clearErrors)"
+                    @click="handleToggleRecoveryMode(clearErrors)"
+                    class="px-1"
                 />
             </p>
         </Form>
@@ -92,9 +92,9 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
         <Form
             v-else
             v-bind="store.form()"
-            class="space-y-4"
             reset-on-error
             #default="{ errors, processing, clearErrors }"
+            class="space-y-4"
         >
             <UFormField
                 name="recovery_code"
@@ -123,9 +123,9 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                     type="button"
                     color="neutral"
                     variant="link"
-                    class="px-1"
                     :label="authConfigContent.buttonText"
-                    @click="toggleRecoveryMode(clearErrors)"
+                    @click="handleToggleRecoveryMode(clearErrors)"
+                    class="px-1"
                 />
             </p>
         </Form>

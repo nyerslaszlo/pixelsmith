@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { ref, useTemplateRef } from 'vue';
+import { Form } from '@inertiajs/vue3';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/Heading.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 
-const passwordInput = useTemplateRef('passwordInput');
+const passwordInput = useTemplateRef('password-input');
 const isOpen = ref(false);
+
+const handleCancel = (clearErrors: () => void, reset: () => void): void => {
+    clearErrors();
+    reset();
+    isOpen.value = false;
+};
 </script>
 
 <template>
     <div class="space-y-6">
         <Heading
             variant="small"
-            title="Delete account"
-            description="Delete your account and all of its resources."
+            :title="$t('Delete account')"
+            :description="$t('Delete your account and all of its resources.')"
         />
         <UAlert
             color="error"
@@ -46,15 +52,15 @@ const isOpen = ref(false);
                         <Form
                             v-bind="ProfileController.destroy.form()"
                             reset-on-success
-                            @error="passwordInput?.focus()"
                             :options="{ preserveScroll: true }"
-                            class="space-y-6"
+                            @error="passwordInput?.focus()"
                             #default="{
                                 errors,
                                 processing,
                                 reset,
                                 clearErrors,
                             }"
+                            class="space-y-6"
                         >
                             <UFormField
                                 name="password"
@@ -63,7 +69,7 @@ const isOpen = ref(false);
                             >
                                 <PasswordInput
                                     id="password"
-                                    ref="passwordInput"
+                                    ref="password-input"
                                     name="password"
                                     autocomplete="current-password"
                                     :placeholder="$t('Password')"
@@ -79,11 +85,7 @@ const isOpen = ref(false);
                                     color="neutral"
                                     variant="outline"
                                     :label="$t('Cancel')"
-                                    @click="
-                                        clearErrors();
-                                        reset();
-                                        isOpen = false;
-                                    "
+                                    @click="handleCancel(clearErrors, reset)"
                                 />
                                 <UButton
                                     type="submit"

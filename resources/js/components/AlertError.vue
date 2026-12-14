@@ -6,7 +6,9 @@ const props = defineProps<{
     title?: string;
 }>();
 
-const uniqueErrors = computed(() => Array.from(new Set(props.errors)));
+const uniqueErrors = computed<string[]>(() =>
+    Array.from(new Set(props.errors)),
+);
 </script>
 
 <template>

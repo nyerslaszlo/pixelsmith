@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
+import { computed } from 'vue';
 import { generationCharge } from '@/composables/useGenerationCharge';
 import { displayUserAmount, formatDate } from '@/lib/format';
 import type { Generation } from '@/types';
-import { computed } from 'vue';
+import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
 
 const props = defineProps<{
     generation: Generation;

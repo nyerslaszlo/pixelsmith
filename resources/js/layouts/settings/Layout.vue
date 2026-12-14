@@ -2,11 +2,11 @@
 import { computed } from 'vue';
 import type { NavigationMenuItem } from '@nuxt/ui';
 import { trans } from 'laravel-vue-i18n';
-import Heading from '@/components/Heading.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
+import Heading from '@/components/Heading.vue';
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
 
@@ -35,8 +35,8 @@ const sidebarNavItems = computed<NavigationMenuItem[]>(() => [
 <template>
     <div class="px-4 py-8 sm:px-6">
         <Heading
-            title="Settings"
-            description="Manage your profile and account settings."
+            :title="$t('Settings')"
+            :description="$t('Manage your profile and account settings.')"
         />
 
         <div class="mt-8 flex flex-col gap-6 lg:flex-row lg:gap-12">

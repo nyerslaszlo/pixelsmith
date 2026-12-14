@@ -12,10 +12,12 @@ withDefaults(
 </script>
 
 <template>
-    <div v-if="variant === 'header'" class="flex min-h-dvh w-full flex-col">
-        <slot />
+    <div class="contents">
+        <div v-if="variant === 'header'" class="flex min-h-dvh w-full flex-col">
+            <slot />
+        </div>
+        <UDashboardGroup v-else storage-key="sidebar">
+            <slot />
+        </UDashboardGroup>
     </div>
-    <UDashboardGroup v-else storage-key="sidebar">
-        <slot />
-    </UDashboardGroup>
 </template>

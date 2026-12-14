@@ -5,9 +5,9 @@ import {
     index as confirmOptions,
     store as confirmStore,
 } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyConfirmationController';
+import { store } from '@/routes/password/confirm';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
-import { store } from '@/routes/password/confirm';
 
 defineOptions({
     layout: {
@@ -20,45 +20,47 @@ defineOptions({
 </script>
 
 <template>
-    <Head :title="$t('Confirm password')" />
+    <div class="contents">
+        <Head :title="$t('Confirm password')" />
 
-    <PasskeyVerify
-        :routes="{
-            options: confirmOptions(),
-            submit: confirmStore(),
-        }"
-        label="Confirm with passkey"
-        loading-label="Confirming..."
-        separator="Or confirm with password"
-    />
-
-    <Form
-        v-bind="store.form()"
-        reset-on-success
-        class="space-y-6"
-        #default="{ errors, processing }"
-    >
-        <UFormField
-            name="password"
-            :label="$t('Password')"
-            :error="errors.password"
-        >
-            <PasswordInput
-                id="password"
-                name="password"
-                required
-                autocomplete="current-password"
-                autofocus
-            />
-        </UFormField>
-
-        <UButton
-            type="submit"
-            block
-            :loading="processing"
-            :disabled="processing"
-            :label="$t('Confirm password')"
-            data-test="confirm-password-button"
+        <PasskeyVerify
+            :routes="{
+                options: confirmOptions(),
+                submit: confirmStore(),
+            }"
+            :label="$t('Confirm with passkey')"
+            :loading-label="$t('Confirming...')"
+            :separator="$t('Or confirm with password')"
         />
-    </Form>
+
+        <Form
+            v-bind="store.form()"
+            reset-on-success
+            #default="{ errors, processing }"
+            class="space-y-6"
+        >
+            <UFormField
+                name="password"
+                :label="$t('Password')"
+                :error="errors.password"
+            >
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    required
+                    autocomplete="current-password"
+                    autofocus
+                />
+            </UFormField>
+
+            <UButton
+                type="submit"
+                block
+                :loading="processing"
+                :disabled="processing"
+                :label="$t('Confirm password')"
+                data-test="confirm-password-button"
+            />
+        </Form>
+    </div>
 </template>

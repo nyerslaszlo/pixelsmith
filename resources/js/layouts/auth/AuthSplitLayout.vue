@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { home } from '@/routes';
-
-const page = usePage();
-const name = page.props.name;
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 
 defineProps<{
     title?: string;
     description?: string;
 }>();
+
+const page = usePage();
+const name = page.props.name;
 </script>
 
 <template>
@@ -24,7 +24,7 @@ defineProps<{
             </Link>
         </div>
         <div class="flex items-center justify-center px-4 py-10 sm:px-8">
-            <UPageCard class="w-full max-w-md" :ui="{ body: 'p-6 sm:p-8' }">
+            <UPageCard :ui="{ body: 'p-6 sm:p-8' }" class="w-full max-w-md">
                 <div class="mb-6 space-y-2 text-center">
                     <h1 class="text-2xl font-semibold text-highlighted">
                         {{ title }}

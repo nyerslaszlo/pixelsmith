@@ -6,15 +6,15 @@ defineProps<{
     stalled: boolean;
 }>();
 
-function statusColor(
+const statusColor = (
     status: GenerationStatus,
-): 'success' | 'error' | 'info' | 'warning' {
+): 'success' | 'error' | 'info' | 'warning' => {
     if (status === 'succeeded') return 'success';
     if (status === 'failed') return 'error';
     if (status === 'processing') return 'info';
 
     return 'warning';
-}
+};
 </script>
 
 <template>

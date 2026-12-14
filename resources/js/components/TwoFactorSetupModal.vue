@@ -1,32 +1,31 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { Form } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { trans } from 'laravel-vue-i18n';
-import AlertError from '@/components/AlertError.vue';
 import { useAppearance } from '@/composables/useAppearance';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import { confirm } from '@/routes/two-factor';
 import type { TwoFactorConfigContent } from '@/types';
+import AlertError from '@/components/AlertError.vue';
 
 type Props = {
     requiresConfirmation: boolean;
     twoFactorEnabled: boolean;
 };
 
-const { resolvedAppearance } = useAppearance();
-
 const props = defineProps<Props>();
-const isOpen = defineModel<boolean>('isOpen');
+const isOpen = defineModel<boolean>('isOpen', { required: true });
 
+const { resolvedAppearance } = useAppearance();
 const { copy, copied } = useClipboard();
 const { qrCodeSvg, manualSetupKey, clearSetupData, fetchSetupData, errors } =
     useTwoFactorAuth();
 
+const pinInputContainerRef = useTemplateRef('pin-input-container-ref');
+
 const showVerificationStep = ref(false);
 const code = ref<string[]>([]);
-
-const pinInputContainerRef = useTemplateRef('pinInputContainerRef');
 
 const modalConfig = computed<TwoFactorConfigContent>(() => {
     if (props.twoFactorEnabled) {
@@ -58,7 +57,7 @@ const modalConfig = computed<TwoFactorConfigContent>(() => {
     };
 });
 
-const handleModalNextStep = () => {
+const handleModalNextStep = (): void => {
     if (props.requiresConfirmation) {
         showVerificationStep.value = true;
 
@@ -73,7 +72,7 @@ const handleModalNextStep = () => {
     isOpen.value = false;
 };
 
-const resetModalState = () => {
+const resetModalState = (): void => {
     if (props.twoFactorEnabled) {
         clearSetupData();
     }
@@ -82,7 +81,7 @@ const resetModalState = () => {
     code.value = [];
 };
 
-watch(isOpen, async (open) => {
+watch(isOpen, async (open: boolean) => {
     if (!open) {
         resetModalState();
 
@@ -130,7 +129,6 @@ watch(isOpen, async (open) => {
                             </div>
                             <div
                                 v-else
-                                class="size-full p-5"
                                 v-html="qrCodeSvg"
                                 :style="{
                                     filter:
@@ -138,6 +136,7 @@ watch(isOpen, async (open) => {
                                             ? 'invert(1) brightness(1.5)'
                                             : undefined,
                                 }"
+                                class="size-full p-5"
                             />
                         </div>
 
@@ -148,8 +147,8 @@ watch(isOpen, async (open) => {
                         />
 
                         <USeparator
-                            class="w-full"
                             :label="$t('Or, enter the code manually')"
+                            class="w-full"
                         />
 
                         <UInput
@@ -196,13 +195,13 @@ watch(isOpen, async (open) => {
                     v-bind="confirm.form()"
                     error-bag="confirmTwoFactorAuthentication"
                     reset-on-error
-                    class="w-full space-y-4"
                     @finish="code = []"
                     @success="isOpen = false"
                     #default="{ errors: formErrors, processing }"
+                    class="w-full space-y-4"
                 >
                     <input type="hidden" name="code" :value="code.join('')" />
-                    <div ref="pinInputContainerRef" class="w-full space-y-4">
+                    <div ref="pin-input-container-ref" class="w-full space-y-4">
                         <UFormField
                             name="code"
                             :error="formErrors.code"
@@ -223,17 +222,17 @@ watch(isOpen, async (open) => {
                                 type="button"
                                 color="neutral"
                                 variant="outline"
-                                class="flex-1"
                                 :disabled="processing"
                                 :label="$t('Back')"
                                 @click="showVerificationStep = false"
+                                class="flex-1"
                             />
                             <UButton
                                 type="submit"
-                                class="flex-1"
                                 :loading="processing"
                                 :disabled="processing || code.length < 6"
                                 :label="$t('Confirm')"
+                                class="flex-1"
                             />
                         </div>
                     </div>

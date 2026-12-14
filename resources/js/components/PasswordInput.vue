@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue';
-import type { HTMLAttributes } from 'vue';
+import { ref, useTemplateRef, type HTMLAttributes } from 'vue';
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
     autofocus?: boolean;
 }>();
 
+const inputRef = useTemplateRef('input-ref');
 const showPassword = ref(false);
-const inputRef = useTemplateRef('inputRef');
 
 defineExpose({
     focus: () => inputRef.value?.inputRef?.focus(),
@@ -17,11 +16,11 @@ defineExpose({
 
 <template>
     <UInput
-        ref="inputRef"
+        ref="input-ref"
         :type="showPassword ? 'text' : 'password'"
-        :autofocus="props.autofocus"
-        :class="['w-full', props.class]"
+        :autofocus="autofocus"
         v-bind="$attrs"
+        :class="['w-full', props.class]"
     >
         <template #trailing>
             <UButton

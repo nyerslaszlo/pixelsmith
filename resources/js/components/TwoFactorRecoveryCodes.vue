@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
-import AlertError from '@/components/AlertError.vue';
+import { Form } from '@inertiajs/vue3';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import { regenerateRecoveryCodes } from '@/routes/two-factor';
+import AlertError from '@/components/AlertError.vue';
 
 const { recoveryCodesList, fetchRecoveryCodes, errors } = useTwoFactorAuth();
-const isRecoveryCodesVisible = ref(false);
-const recoveryCodeSectionRef = useTemplateRef('recoveryCodeSectionRef');
+const recoveryCodeSectionRef = useTemplateRef('recovery-code-section-ref');
 
-const toggleRecoveryCodesVisibility = async () => {
+const isRecoveryCodesVisible = ref(false);
+
+const handleToggleRecoveryCodesVisibility = async (): Promise<void> => {
     if (!isRecoveryCodesVisible.value && !recoveryCodesList.value.length) {
         await fetchRecoveryCodes();
     }
@@ -68,7 +69,7 @@ onMounted(async () => {
                                 : 'View recovery codes',
                         )
                     "
-                    @click="toggleRecoveryCodesVisibility"
+                    @click="handleToggleRecoveryCodesVisibility"
                 />
 
                 <Form
@@ -94,7 +95,7 @@ onMounted(async () => {
                 <AlertError v-if="errors.length" :errors="errors" />
                 <template v-else>
                     <div
-                        ref="recoveryCodeSectionRef"
+                        ref="recovery-code-section-ref"
                         class="grid gap-2 rounded-lg bg-muted p-4 font-mono text-sm text-default"
                     >
                         <USkeleton
