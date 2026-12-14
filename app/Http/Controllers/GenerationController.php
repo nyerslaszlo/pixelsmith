@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Credits\CreditBalanceService;
 use App\Generations\GenerationFormOptions;
 use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
@@ -48,9 +49,13 @@ class GenerationController extends Controller
         ]);
     }
 
-    public function create(GenerationFormOptions $options): Response
+    public function create(Request $request, GenerationFormOptions $options, CreditBalanceService $creditBalances): Response
     {
-        return Inertia::render('Generate', $options->toArray());
+        return Inertia::render('Generate', [
+            ...$options->toArray(),
+            'creditBalance' => $creditBalances->forUser($request->user())->toArray(),
+            'creditPack' => $creditBalances->pack(),
+        ]);
     }
 
     public function store(StoreGenerationRequest $request, SubmitGeneration $submit): RedirectResponse

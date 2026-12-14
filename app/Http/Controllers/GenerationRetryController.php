@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Credits\CreditBalanceService;
 use App\Generations\GenerationFormOptions;
 use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
@@ -41,7 +42,7 @@ class GenerationRetryController extends Controller
         return redirect()->route('generations.show', $retry);
     }
 
-    public function create(Request $request, Generation $generation, GenerationFormOptions $options): Response
+    public function create(Request $request, Generation $generation, GenerationFormOptions $options, CreditBalanceService $creditBalances): Response
     {
         abort_unless($request->user()->can('retry', $generation), 404);
         $generation->load('latestBackgroundJob');
@@ -49,6 +50,8 @@ class GenerationRetryController extends Controller
 
         return Inertia::render('Generate', [
             ...$options->toArray(),
+            'creditBalance' => $creditBalances->forUser($request->user())->toArray(),
+            'creditPack' => $creditBalances->pack(),
             'retryOf' => [
                 'uuid' => $generation->uuid,
                 'prompt' => $generation->prompt,
