@@ -35,7 +35,7 @@ test('History lists only owned generations with public quotes and current queued
             ->where('generations.data.0.reference_images', ['https://example.com/reference.png'])
             ->where('generations.data.0.quote.estimates.nominal.user_charge', '0.012375000')
             ->where('generations.data.0.job.status', 'pending')
-            ->where('generations.data.0.job.progress', null)
+            ->missing('generations.data.0.job.progress')
             ->missing('generations.data.0.user_id')
             ->missing('generations.data.0.submission_uuid')
             ->missing('generations.data.0.provider_id')

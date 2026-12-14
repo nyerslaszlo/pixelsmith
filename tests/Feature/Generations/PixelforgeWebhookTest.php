@@ -281,7 +281,7 @@ test('an early success correlates by metadata and stores the exact image usage a
     $generation = Generation::factory()->create([
         'provider_id' => null,
         'status' => GenerationStatus::Queued,
-        'markup_percentage' => '25.000000000',
+        'markup_percentage' => '25.00',
     ]);
     $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
 

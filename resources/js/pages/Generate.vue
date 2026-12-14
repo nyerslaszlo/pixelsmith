@@ -3,11 +3,10 @@ import { Head, router, useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
-import Heading from '@/components/Heading.vue';
 import { displayDecimal } from '@/lib/format';
 import { create, store } from '@/routes/generations';
 import { store as retryStore } from '@/routes/generations/retry';
-import type { GenerationQuote } from '@/types';
+import type { GenerationQuote, TokenUsage } from '@/types';
 
 type QuoteForm = {
     prompt: string;
@@ -47,6 +46,7 @@ const quoteRequest = useHttp<QuoteForm, GenerationQuote>({
     reference_images: [...(props.retryOf?.reference_images ?? [])],
 });
 const quote = ref<GenerationQuote | null>(null);
+const quoteRefreshing = ref(false);
 const pricingUnavailable = ref(false);
 const submitting = ref(false);
 const submissionUuid = ref(crypto.randomUUID());
@@ -59,8 +59,27 @@ const qualityItems = computed(() =>
         value: quality,
     })),
 );
+const sizeItems = computed(() =>
+    props.sizes.map((size) => {
+        const labels: Record<string, string> = {
+            '1024x1024': trans('Square'),
+            '1536x1024': trans('Landscape'),
+            '1024x1536': trans('Portrait'),
+        };
+
+        return {
+            label: `${labels[size] ?? size} · ${size.replace('x', ' × ')}`,
+            value: size,
+        };
+    }),
+);
 const promptLength = computed(() => Array.from(quoteRequest.prompt).length);
-const quoteProcessing = computed(() => quoteRequest.processing);
+const quoteProcessing = computed(
+    () => quoteRefreshing.value || quoteRequest.processing,
+);
+const hasQuoteErrors = computed(
+    () => Object.keys(quoteRequest.errors).length > 0,
+);
 const referenceImagesError = computed(() => {
     const errors = quoteRequest.errors as Record<string, string>;
     const nestedError = Object.entries(errors).find(([name]) =>
@@ -73,31 +92,18 @@ const referenceImagesError = computed(() => {
         nestedError?.[1]
     );
 });
-const estimateRows = computed(() => {
+const tokenRange = computed(() => {
     if (!quote.value) {
-        return [];
+        return null;
     }
 
-    return [
-        {
-            key: 'minimum',
-            label: trans('Minimum'),
-            description: trans('Lowest expected token usage'),
-            estimate: quote.value.estimates.minimum,
-        },
-        {
-            key: 'nominal',
-            label: trans('Nominal'),
-            description: trans('Expected token usage'),
-            estimate: quote.value.estimates.nominal,
-        },
-        {
-            key: 'maximum',
-            label: trans('Maximum'),
-            description: trans('Highest expected token usage'),
-            estimate: quote.value.estimates.maximum,
-        },
-    ];
+    const total = (tokens: TokenUsage): number =>
+        Object.values(tokens).reduce((sum, count) => sum + count, 0);
+
+    return {
+        minimum: total(quote.value.estimates.minimum.tokens),
+        maximum: total(quote.value.estimates.maximum.tokens),
+    };
 });
 
 function displayCharge(amount: string): string {
@@ -105,7 +111,13 @@ function displayCharge(amount: string): string {
 }
 
 function submitGeneration(): void {
-    if (!quote.value || submitting.value) {
+    if (
+        !quote.value ||
+        quoteProcessing.value ||
+        hasQuoteErrors.value ||
+        pricingUnavailable.value ||
+        submitting.value
+    ) {
         return;
     }
 
@@ -137,11 +149,13 @@ function submitGeneration(): void {
 
 async function requestQuote(): Promise<void> {
     const requestId = ++latestRequest;
+    quoteRefreshing.value = true;
     pricingUnavailable.value = false;
     quoteRequest.clearErrors();
 
     if (quoteRequest.prompt.trim() === '') {
         quote.value = null;
+        quoteRefreshing.value = false;
 
         return;
     }
@@ -150,14 +164,20 @@ async function requestQuote(): Promise<void> {
         const response = await quoteRequest.submit(GenerationQuoteController());
 
         if (requestId === latestRequest) {
-            quote.value = response ?? null;
+            if (response) {
+                quote.value = response;
+            }
+
+            quoteRefreshing.value = false;
+            pricingUnavailable.value =
+                !response && Object.keys(quoteRequest.errors).length === 0;
         }
     } catch {
         if (requestId !== latestRequest) {
             return;
         }
 
-        quote.value = null;
+        quoteRefreshing.value = false;
         pricingUnavailable.value =
             Object.keys(quoteRequest.errors).length === 0;
     }
@@ -185,7 +205,7 @@ watch(
     ],
     () => {
         latestRequest++;
-        quote.value = null;
+        quoteRefreshing.value = true;
         pricingUnavailable.value = false;
         submissionErrors.value = {};
         submissionUuid.value = crypto.randomUUID();
@@ -208,23 +228,29 @@ onUnmounted(() => {
 <template>
     <Head :title="$t('Generate')" />
 
-    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
-        <UPageHeader
-            :title="
-                retryOf
-                    ? $t('Retry with a fresh quote')
-                    : $t('Generate an image')
-            "
-            :description="
-                retryOf
-                    ? $t(
-                          'Review the previous inputs and current pricing before confirming a new generation.',
-                      )
-                    : $t(
-                          'Configure your request and review the server-calculated charge before you submit.',
-                      )
-            "
-        />
+    <div
+        class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-4 sm:p-6 lg:p-8"
+    >
+        <header class="space-y-2">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{
+                    retryOf
+                        ? $t('Retry with a fresh quote')
+                        : $t('Generate an image')
+                }}
+            </h1>
+            <p class="max-w-2xl text-sm leading-6 text-muted">
+                {{
+                    retryOf
+                        ? $t(
+                              'Review the previous inputs and current pricing before confirming a new generation.',
+                          )
+                        : $t(
+                              'Describe your image, choose the output and review the charge before submitting.',
+                          )
+                }}
+            </p>
+        </header>
 
         <UAlert
             v-if="retryOf"
@@ -239,51 +265,47 @@ onUnmounted(() => {
             "
         />
 
-        <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-            <UCard>
-                <div class="space-y-6">
-                    <Heading
-                        variant="small"
-                        title="Image request"
-                        description="Describe the image you want, then choose its dimensions and quality."
+        <div
+            class="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-10"
+        >
+            <section aria-label="Image request" class="min-w-0 space-y-8">
+                <UFormField
+                    name="prompt"
+                    :label="$t('Prompt')"
+                    :description="
+                        $t(
+                            'Include the subject, setting, style and lighting that matter to you.',
+                        )
+                    "
+                    :error="
+                        submissionErrors.prompt ?? quoteRequest.errors.prompt
+                    "
+                    required
+                >
+                    <UTextarea
+                        v-model="quoteRequest.prompt"
+                        :rows="6"
+                        :maxlength="4000"
+                        :placeholder="
+                            $t('A lighthouse on a cliff at dawn, oil painting')
+                        "
+                        class="w-full"
                     />
+                    <template #hint>
+                        <span class="text-xs text-muted tabular-nums">
+                            {{
+                                $t(':count of 4,000 characters', {
+                                    count: String(promptLength),
+                                })
+                            }}
+                        </span>
+                    </template>
+                </UFormField>
 
-                    <UFormField
-                        name="prompt"
-                        :label="$t('Prompt')"
-                        :description="
-                            $t(
-                                'Include the subject, setting, style and lighting that matter to you.',
-                            )
-                        "
-                        :error="
-                            submissionErrors.prompt ??
-                            quoteRequest.errors.prompt
-                        "
-                        required
-                    >
-                        <UTextarea
-                            v-model="quoteRequest.prompt"
-                            :rows="7"
-                            :maxlength="4000"
-                            :placeholder="
-                                $t(
-                                    'A lighthouse on a cliff at dawn, oil painting',
-                                )
-                            "
-                            class="w-full"
-                        />
-                        <template #hint>
-                            <span class="text-xs text-muted">
-                                {{
-                                    $t(':count of 4,000 characters', {
-                                        count: String(promptLength),
-                                    })
-                                }}
-                            </span>
-                        </template>
-                    </UFormField>
-
+                <div class="space-y-5 border-t border-muted pt-6">
+                    <h3 class="text-sm font-semibold text-highlighted">
+                        {{ $t('Output settings') }}
+                    </h3>
                     <div class="grid gap-5 sm:grid-cols-2">
                         <UFormField
                             name="size"
@@ -296,7 +318,7 @@ onUnmounted(() => {
                         >
                             <USelect
                                 v-model="quoteRequest.size"
-                                :items="sizes"
+                                :items="sizeItems"
                                 class="w-full"
                             />
                         </UFormField>
@@ -317,88 +339,182 @@ onUnmounted(() => {
                             />
                         </UFormField>
                     </div>
+                </div>
 
-                    <UFormField
-                        name="reference_images"
-                        :label="$t('Reference images')"
-                        :description="$t('Add up to four HTTP(S) image URLs.')"
-                        :hint="$t('Optional')"
-                        :error="referenceImagesError"
-                    >
-                        <div class="space-y-3">
-                            <div
-                                v-for="(
-                                    _, index
-                                ) in quoteRequest.reference_images"
-                                :key="index"
-                                class="flex items-center gap-2"
-                            >
-                                <UInput
-                                    v-model="
-                                        quoteRequest.reference_images[index]
-                                    "
-                                    type="url"
-                                    :placeholder="
-                                        $t('https://example.com/image.png')
-                                    "
-                                    :aria-label="
-                                        $t('Reference image :number', {
-                                            number: String(index + 1),
-                                        })
-                                    "
-                                    class="w-full"
-                                />
-                                <UButton
-                                    icon="i-lucide-x"
-                                    color="neutral"
-                                    variant="ghost"
-                                    :aria-label="
-                                        $t('Remove reference image :number', {
-                                            number: String(index + 1),
-                                        })
-                                    "
-                                    @click="
-                                        quoteRequest.reference_images.splice(
-                                            index,
-                                            1,
-                                        )
-                                    "
-                                />
-                            </div>
-
-                            <UButton
-                                v-if="
-                                    quoteRequest.reference_images.length <
-                                    maximumReferenceImages
+                <UFormField
+                    name="reference_images"
+                    :label="$t('Reference images')"
+                    :description="$t('Add up to four HTTP(S) image URLs.')"
+                    :hint="$t('Optional')"
+                    :error="referenceImagesError"
+                    class="border-t border-muted pt-6"
+                >
+                    <div class="space-y-3">
+                        <div
+                            v-for="(_, index) in quoteRequest.reference_images"
+                            :key="index"
+                            class="flex items-center gap-2"
+                        >
+                            <UInput
+                                v-model="quoteRequest.reference_images[index]"
+                                type="url"
+                                :placeholder="
+                                    $t('https://example.com/image.png')
                                 "
-                                icon="i-lucide-plus"
+                                :aria-label="
+                                    $t('Reference image :number', {
+                                        number: String(index + 1),
+                                    })
+                                "
+                                class="w-full"
+                            />
+                            <UButton
+                                icon="i-lucide-x"
                                 color="neutral"
-                                variant="outline"
-                                :label="$t('Add reference image')"
-                                @click="quoteRequest.reference_images.push('')"
+                                variant="ghost"
+                                :aria-label="
+                                    $t('Remove reference image :number', {
+                                        number: String(index + 1),
+                                    })
+                                "
+                                @click="
+                                    quoteRequest.reference_images.splice(
+                                        index,
+                                        1,
+                                    )
+                                "
                             />
                         </div>
-                    </UFormField>
-                </div>
-            </UCard>
 
-            <UCard class="xl:sticky xl:top-6">
-                <div class="space-y-6">
-                    <Heading
-                        variant="small"
-                        title="Your estimate"
-                        description="Current Pixelforge rates and the global markup are snapshotted with every quote."
-                    />
-
-                    <div
-                        v-if="quoteProcessing && !quote"
-                        class="space-y-4"
-                        :aria-label="$t('Calculating your estimate')"
-                    >
-                        <USkeleton class="h-20 w-full" />
-                        <USkeleton class="h-20 w-full" />
-                        <USkeleton class="h-20 w-full" />
+                        <UButton
+                            v-if="
+                                quoteRequest.reference_images.length <
+                                maximumReferenceImages
+                            "
+                            icon="i-lucide-plus"
+                            color="neutral"
+                            variant="outline"
+                            :label="$t('Add reference image')"
+                            @click="quoteRequest.reference_images.push('')"
+                        />
                     </div>
+                </UFormField>
+            </section>
+
+            <aside
+                class="xl:sticky xl:top-6"
+                :aria-label="$t('Generation quote')"
+            >
+                <div
+                    class="space-y-6 rounded-lg border border-muted bg-elevated/60 p-5 sm:p-6"
+                >
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-3">
+                            <h2 class="text-sm font-semibold text-highlighted">
+                                {{ $t('Estimated charge') }}
+                            </h2>
+                            <span
+                                v-if="quoteProcessing"
+                                class="text-xs text-muted"
+                                >{{ $t('Updating…') }}</span
+                            >
+                        </div>
+                        <div class="min-h-20" aria-live="polite">
+                            <div v-if="quoteProcessing" class="space-y-3 pt-1">
+                                <USkeleton
+                                    class="h-9 w-44"
+                                    aria-hidden="true"
+                                />
+                                <USkeleton
+                                    class="h-4 w-full"
+                                    aria-hidden="true"
+                                />
+                                <span class="sr-only">{{
+                                    $t('Updating your estimate')
+                                }}</span>
+                            </div>
+                            <template v-else-if="quote">
+                                <p
+                                    class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums"
+                                >
+                                    {{
+                                        displayCharge(
+                                            quote.estimates.nominal.user_charge,
+                                        )
+                                    }}
+                                </p>
+                                <p class="mt-1 text-sm text-muted">
+                                    {{
+                                        $t('Nominal estimate before generation')
+                                    }}
+                                </p>
+                            </template>
+                            <p v-else class="text-sm leading-6 text-muted">
+                                {{
+                                    $t(
+                                        'Enter a prompt to calculate your estimate.',
+                                    )
+                                }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <dl class="space-y-3 border-t border-muted pt-5 text-sm">
+                        <div class="flex items-start justify-between gap-4">
+                            <dt class="text-muted">
+                                {{ $t('Possible range') }}
+                            </dt>
+                            <dd
+                                class="text-right font-medium text-highlighted tabular-nums"
+                            >
+                                <template v-if="quote">
+                                    {{
+                                        displayCharge(
+                                            quote.estimates.minimum.user_charge,
+                                        )
+                                    }}
+                                    –
+                                    {{
+                                        displayCharge(
+                                            quote.estimates.maximum.user_charge,
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>—</template>
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-muted">
+                                {{ $t('Estimated tokens') }}
+                            </dt>
+                            <dd
+                                class="text-right text-highlighted tabular-nums"
+                            >
+                                <template v-if="tokenRange">
+                                    {{
+                                        tokenRange.minimum.toLocaleString(
+                                            'en-US',
+                                        )
+                                    }}
+                                    –
+                                    {{
+                                        tokenRange.maximum.toLocaleString(
+                                            'en-US',
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>—</template>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <p class="text-xs leading-5 text-muted">
+                        {{
+                            $t(
+                                'The final charge uses actual token usage and the rates locked at submission. Failed generations cost nothing.',
+                            )
+                        }}
+                    </p>
 
                     <UAlert
                         v-if="pricingUnavailable"
@@ -413,50 +529,18 @@ onUnmounted(() => {
                         "
                     />
 
-                    <dl v-if="quote" class="divide-y divide-muted">
-                        <div
-                            v-for="row in estimateRows"
-                            :key="row.key"
-                            class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 py-4 first:pt-0 last:pb-0"
-                        >
-                            <div>
-                                <dt class="font-medium text-highlighted">
-                                    {{ row.label }}
-                                </dt>
-                                <dd class="text-xs text-muted">
-                                    {{ row.description }}
-                                </dd>
-                            </div>
-                            <dd
-                                class="text-right font-mono text-lg font-semibold tracking-tight text-highlighted tabular-nums"
-                                :class="{
-                                    'text-2xl text-primary':
-                                        row.key === 'nominal',
-                                }"
-                            >
-                                {{ displayCharge(row.estimate.user_charge) }}
-                            </dd>
-                        </div>
-                    </dl>
-
-                    <div v-if="quote" class="space-y-2 text-sm text-muted">
-                        <p>
-                            {{
-                                $t('Includes a global markup of :markup%.', {
-                                    markup: displayDecimal(
-                                        quote.markup_percentage,
-                                    ),
-                                })
-                            }}
-                        </p>
-                        <p>
-                            {{
-                                $t(
-                                    'The final charge uses actual token usage and the rates locked at submission.',
-                                )
-                            }}
-                        </p>
-                    </div>
+                    <UAlert
+                        v-if="hasQuoteErrors && quote"
+                        color="warning"
+                        variant="soft"
+                        icon="i-lucide-circle-alert"
+                        :title="$t('Update the highlighted fields')"
+                        :description="
+                            $t(
+                                'Your estimate will refresh when the request is valid.',
+                            )
+                        "
+                    />
 
                     <UAlert
                         v-if="submissionErrors.submission"
@@ -479,7 +563,13 @@ onUnmounted(() => {
                     />
 
                     <UButton
-                        :disabled="!quote || submitting"
+                        :disabled="
+                            !quote ||
+                            quoteProcessing ||
+                            hasQuoteErrors ||
+                            pricingUnavailable ||
+                            submitting
+                        "
                         :loading="submitting"
                         icon="i-lucide-sparkles"
                         :label="
@@ -487,11 +577,12 @@ onUnmounted(() => {
                                 ? $t('Confirm retry at current price')
                                 : $t('Generate image')
                         "
+                        size="lg"
                         block
                         @click="submitGeneration"
                     />
                 </div>
-            </UCard>
+            </aside>
         </div>
     </div>
 </template>

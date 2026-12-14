@@ -190,7 +190,7 @@ test('a late terminal retrieval succeeds after missed intermediate events and cl
         'status' => GenerationStatus::Processing,
         'accepted_at' => now()->subMinutes(8),
         'stalled' => true,
-        'markup_percentage' => '25.000000000',
+        'markup_percentage' => '25.00',
     ]);
     $backgroundJob = BackgroundJob::factory()->for($generation)->for($generation->user)->create([
         'type' => BackgroundJobType::Reconciliation,
@@ -298,7 +298,7 @@ test('authoritative conflict recovery recalculates success charges from retrieve
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
         'status' => GenerationStatus::Failed,
         'stalled' => true,
-        'markup_percentage' => '25.000000000',
+        'markup_percentage' => '25.00',
         'usage' => null,
         'actual_provider_cost' => '0.000000000',
         'actual_user_charge' => '0.000000000',

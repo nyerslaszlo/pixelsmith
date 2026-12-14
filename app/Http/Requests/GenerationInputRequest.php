@@ -23,4 +23,19 @@ class GenerationInputRequest extends FormRequest
             'reference_images.*' => ['url:http,https'],
         ];
     }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        $messages = [
+            'reference_images.max' => 'You can add up to four reference images.',
+        ];
+
+        foreach (range(0, 3) as $index) {
+            $number = $index + 1;
+            $messages["reference_images.{$index}.url"] = "Reference image {$number} must be a valid URL starting with http:// or https://.";
+        }
+
+        return $messages;
+    }
 }

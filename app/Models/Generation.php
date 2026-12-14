@@ -159,7 +159,7 @@ class Generation extends Model
             'stalled' => 'boolean',
             'quote_rates' => 'array',
             'locked_rates' => 'array',
-            'markup_percentage' => 'decimal:9',
+            'markup_percentage' => 'decimal:2',
             'minimum_tokens' => 'array',
             'nominal_tokens' => 'array',
             'maximum_tokens' => 'array',

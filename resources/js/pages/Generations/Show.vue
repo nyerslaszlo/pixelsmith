@@ -4,10 +4,9 @@ import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import GenerationAdminDiagnostics from '@/components/GenerationAdminDiagnostics.vue';
 import GenerationChargeStatus from '@/components/GenerationChargeStatus.vue';
-import GenerationQuoteSnapshot from '@/components/GenerationQuoteSnapshot.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
-import { formatDate } from '@/lib/format';
+import { displayDecimal, formatDate } from '@/lib/format';
 import { index, show } from '@/routes/generations';
 import { create as retry } from '@/routes/generations/retry';
 import type { Generation } from '@/types';
@@ -48,11 +47,11 @@ const failureCopy = computed(() => {
 
     if (failure.type === 'ambiguous') {
         return {
-            title: trans('The provider outcome is not yet known'),
+            title: trans("We're still confirming the result"),
             description:
                 props.generation.job?.status === 'pending'
                     ? trans(
-                          'The provider response was uncertain. A retry is scheduled with the original request, so no duplicate generation will be created.',
+                          'Another attempt is scheduled using the original request, so no duplicate generation will be created.',
                       )
                     : trans(
                           'Automatic attempts could not confirm the outcome. Check back later and do not create a duplicate request.',
@@ -64,12 +63,12 @@ const failureCopy = computed(() => {
         service_unavailable: {
             title: 'Generation is temporarily unavailable',
             description:
-                'The provider could not accept this request. Try again later or contact support if the problem continues. No charge applies.',
+                'We could not submit this request. Try again later or contact support if the problem continues. No charge applies.',
         },
         content_policy: {
             title: 'The request was not accepted',
             description:
-                'Revise the prompt and reference images to comply with the provider content policy, then obtain a fresh quote. No charge applies.',
+                'Revise the prompt and reference images to meet our content guidelines, then obtain a fresh quote. No charge applies.',
         },
         invalid_request: {
             title: 'The request could not be submitted',
@@ -87,7 +86,7 @@ const failureCopy = computed(() => {
                 'Try a new request after midnight UTC. No charge applies and this request will not retry automatically.',
         },
         provider_unavailable: {
-            title: 'The provider is temporarily unable to accept this request',
+            title: 'We could not start this generation',
             description:
                 'Automatic attempts have finished. Try a new request later. No charge applies.',
         },
@@ -106,39 +105,35 @@ const failureCopy = computed(() => {
 </script>
 
 <template>
-    <Head :title="$t('Generation Detail')" />
+    <Head :title="$t('Generation details')" />
 
-    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
-        <UPageHeader
-            :title="$t('Generation Detail')"
-            :description="
-                $t(
-                    'Inspect the original request, immutable quote and latest provider result.',
-                )
-            "
-        />
-
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <GenerationStatusBadges
-                :status="generation.status"
-                :stalled="generation.stalled"
-            />
-            <div class="flex flex-wrap items-center gap-2">
+    <div
+        class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-4 sm:p-6 lg:p-8"
+    >
+        <header
+            class="flex flex-col gap-6 border-b border-muted pb-6 lg:flex-row lg:items-start lg:justify-between"
+        >
+            <div class="space-y-3">
+                <h1
+                    class="text-2xl font-semibold tracking-tight text-highlighted"
+                >
+                    {{ $t('Generation details') }}
+                </h1>
+                <GenerationStatusBadges
+                    :status="generation.status"
+                    :stalled="generation.stalled"
+                />
+            </div>
+            <div class="flex flex-wrap items-center gap-5 lg:justify-end">
+                <GenerationChargeStatus :generation="generation" />
                 <UButton
                     v-if="generation.can_retry"
                     :to="retry(generation.uuid)"
                     icon="i-lucide-refresh-cw"
                     :label="$t('Retry with a fresh quote')"
                 />
-                <UButton
-                    :to="index()"
-                    color="neutral"
-                    variant="outline"
-                    icon="i-lucide-arrow-left"
-                    :label="$t('Back to History')"
-                />
             </div>
-        </div>
+        </header>
 
         <UAlert
             v-if="generation.failure?.type === 'ambiguous'"
@@ -156,7 +151,7 @@ const failureCopy = computed(() => {
             :title="$t('Taking longer than expected')"
             :description="
                 $t(
-                    'Pixelforge has not returned a final result yet. Your request is still being checked automatically; check back later and do not create a duplicate request.',
+                    'We don\'t have a final result yet. We\'ll keep checking automatically; check back later and don\'t create a duplicate request.',
                 )
             "
         />
@@ -167,16 +162,16 @@ const failureCopy = computed(() => {
             icon="i-lucide-clock-3"
             :title="
                 generation.job?.available_at
-                    ? $t('Waiting for generation capacity')
+                    ? $t('Waiting to start')
                     : $t('Generation queued')
             "
             :description="
                 generation.job?.available_at
                     ? $t(
-                          'Your request is saved. It will be submitted when global capacity is available; no provider request has been made yet.',
+                          'Your request is saved and will continue automatically when capacity is available.',
                       )
                     : $t(
-                          'Your request is saved and its submission job is being handled. No progress percentage is available.',
+                          'Your request is saved and will continue automatically. You can leave this page and return later.',
                       )
             "
         />
@@ -185,10 +180,10 @@ const failureCopy = computed(() => {
             color="info"
             variant="soft"
             icon="i-lucide-loader-circle"
-            :title="$t('Pixelforge is processing this generation')"
+            :title="$t('Generating your image')"
             :description="
                 $t(
-                    'The provider has accepted your request. No progress percentage is available.',
+                    'Your request is underway. This page will update when your image is ready.',
                 )
             "
         />
@@ -201,134 +196,169 @@ const failureCopy = computed(() => {
             :description="failureCopy?.description"
         />
 
-        <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-            <div class="space-y-6">
-                <UCard v-if="generation.image_url">
-                    <div class="space-y-4">
-                        <h2 class="font-semibold text-highlighted">
-                            {{ $t('Generated image') }}
-                        </h2>
+        <div
+            class="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10"
+        >
+            <div class="min-w-0 space-y-8">
+                <section
+                    v-if="generation.image_url"
+                    :aria-label="$t('Generated image')"
+                    class="space-y-3"
+                >
+                    <div
+                        class="overflow-hidden rounded-lg border border-muted bg-elevated"
+                    >
                         <img
                             :src="generation.image_url"
                             :alt="generation.prompt"
-                            class="h-auto w-full rounded-lg border border-muted"
+                            class="mx-auto h-auto max-h-[70vh] w-auto max-w-full object-contain"
                         />
-                        <p class="text-xs text-muted">
-                            {{
-                                $t('Signed image expires :date', {
-                                    date: formatDate(
-                                        generation.image_url_expires_at,
-                                    ),
-                                })
-                            }}
-                        </p>
                     </div>
-                </UCard>
+                    <p class="text-xs text-muted">
+                        {{
+                            $t('Signed image expires :date', {
+                                date: formatDate(
+                                    generation.image_url_expires_at,
+                                ),
+                            })
+                        }}
+                    </p>
+                </section>
 
-                <UCard>
-                    <div class="space-y-6">
-                        <div class="space-y-2">
-                            <h2 class="font-semibold text-highlighted">
-                                {{ $t('Prompt') }}
-                            </h2>
-                            <p class="whitespace-pre-wrap text-highlighted">
-                                {{ generation.prompt }}
-                            </p>
-                        </div>
-
-                        <dl class="grid gap-4 sm:grid-cols-2">
-                            <div>
-                                <dt
-                                    class="text-xs font-medium text-dimmed uppercase"
-                                >
-                                    {{ $t('Size') }}
-                                </dt>
-                                <dd class="mt-1 text-sm text-highlighted">
-                                    {{ generation.size }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs font-medium text-dimmed uppercase"
-                                >
-                                    {{ $t('Quality') }}
-                                </dt>
-                                <dd class="mt-1 text-sm text-highlighted">
-                                    {{
-                                        $t(
-                                            generation.quality
-                                                .charAt(0)
-                                                .toUpperCase() +
-                                                generation.quality.slice(1),
-                                        )
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs font-medium text-dimmed uppercase"
-                                >
-                                    {{ $t('Submitted') }}
-                                </dt>
-                                <dd class="mt-1 text-sm text-highlighted">
-                                    {{ formatDate(generation.created_at) }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt
-                                    class="text-xs font-medium text-dimmed uppercase"
-                                >
-                                    {{ $t('Provider accepted') }}
-                                </dt>
-                                <dd class="mt-1 text-sm text-highlighted">
-                                    {{ formatDate(generation.accepted_at) }}
-                                </dd>
-                            </div>
-                        </dl>
-
-                        <div
-                            v-if="generation.reference_images.length"
-                            class="space-y-2"
+                <section aria-labelledby="prompt-heading" class="space-y-6">
+                    <div class="space-y-2">
+                        <h2
+                            id="prompt-heading"
+                            class="text-sm font-medium text-highlighted"
                         >
-                            <h3 class="text-sm font-medium text-highlighted">
-                                {{ $t('Reference images') }}
-                            </h3>
-                            <ul class="space-y-1 text-sm break-all">
-                                <li
-                                    v-for="url in generation.reference_images"
-                                    :key="url"
-                                >
-                                    <a
-                                        :href="url"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="text-primary hover:underline"
-                                    >
-                                        {{ url }}
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                        <p v-else class="text-sm text-muted">
-                            {{ $t('No reference images were included.') }}
+                            {{ $t('Prompt') }}
+                        </h2>
+                        <p
+                            class="max-w-prose leading-7 whitespace-pre-wrap text-default"
+                        >
+                            {{ generation.prompt }}
                         </p>
-
-                        <UButton
-                            v-if="generation.retry_of_uuid"
-                            :to="show(generation.retry_of_uuid)"
-                            color="neutral"
-                            variant="outline"
-                            icon="i-lucide-history"
-                            :label="$t('View the generation this retries')"
-                        />
                     </div>
-                </UCard>
+
+                    <div
+                        v-if="generation.reference_images.length"
+                        class="space-y-3"
+                    >
+                        <h3 class="text-sm font-medium text-highlighted">
+                            {{ $t('Reference images') }}
+                        </h3>
+                        <ul class="space-y-2 text-sm break-all">
+                            <li
+                                v-for="url in generation.reference_images"
+                                :key="url"
+                            >
+                                <a
+                                    :href="url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="text-primary underline-offset-4 hover:underline"
+                                    >{{ url }}</a
+                                >
+                            </li>
+                        </ul>
+                    </div>
+
+                    <UButton
+                        v-if="generation.retry_of_uuid"
+                        :to="show(generation.retry_of_uuid)"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-history"
+                        :label="$t('View the generation this retries')"
+                    />
+                </section>
             </div>
 
-            <div class="space-y-6">
-                <GenerationQuoteSnapshot :quote="generation.quote" />
-                <GenerationChargeStatus :generation="generation" />
-            </div>
+            <aside
+                class="space-y-8 xl:sticky xl:top-6 xl:border-l xl:border-muted xl:pl-6"
+            >
+                <section
+                    class="compact-quote"
+                    aria-labelledby="compact-quote-heading"
+                >
+                    <h2 id="compact-quote-heading">
+                        {{ $t('Original price estimate') }}
+                    </h2>
+                    <p class="compact-nominal">
+                        <span>{{ $t('Our best estimate') }}</span>
+                        <strong
+                            >${{
+                                displayDecimal(
+                                    generation.quote.estimates.nominal
+                                        .user_charge,
+                                )
+                            }}</strong
+                        >
+                    </p>
+                    <p class="compact-range">
+                        {{
+                            $t(
+                                'Before generating, we expected your final charge to be between',
+                            )
+                        }}
+                        ${{
+                            displayDecimal(
+                                generation.quote.estimates.minimum.user_charge,
+                            )
+                        }}
+                        {{ $t('and') }}
+                        ${{
+                            displayDecimal(
+                                generation.quote.estimates.maximum.user_charge,
+                            )
+                        }}.
+                    </p>
+                </section>
+
+                <section aria-labelledby="request-details-heading">
+                    <h2
+                        id="request-details-heading"
+                        class="text-sm font-semibold text-highlighted"
+                    >
+                        {{ $t('Request details') }}
+                    </h2>
+                    <dl class="mt-4 space-y-4 text-sm">
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-muted">{{ $t('Size') }}</dt>
+                            <dd class="text-highlighted">
+                                {{ generation.size.replace('x', ' × ') }}
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <dt class="text-muted">{{ $t('Quality') }}</dt>
+                            <dd class="text-highlighted">
+                                {{
+                                    $t(
+                                        generation.quality
+                                            .charAt(0)
+                                            .toUpperCase() +
+                                            generation.quality.slice(1),
+                                    )
+                                }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted">{{ $t('Submitted') }}</dt>
+                            <dd class="mt-1 text-highlighted">
+                                {{ formatDate(generation.created_at) }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted">
+                                {{ $t('Request accepted') }}
+                            </dt>
+                            <dd class="mt-1 text-highlighted">
+                                {{ formatDate(generation.accepted_at) }}
+                            </dd>
+                        </div>
+                    </dl>
+                </section>
+            </aside>
         </div>
 
         <GenerationAdminDiagnostics

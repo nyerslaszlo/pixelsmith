@@ -36,130 +36,147 @@ defineOptions({
 <template>
     <Head :title="$t('Dashboard')" />
 
-    <div class="flex flex-1 flex-col gap-6 p-4 sm:p-6">
-        <UPageHeader
-            :title="$t('Dashboard')"
-            :description="
-                $t('Start a new image or check your latest generation results.')
-            "
-        />
+    <div class="history-list-page dashboard-home">
+        <header class="history-header">
+            <div>
+                <h1>{{ $t('Dashboard') }}</h1>
+                <p>
+                    {{
+                        $t(
+                            'Start a new image or check your latest generation results.',
+                        )
+                    }}
+                </p>
+            </div>
+            <div class="dashboard-actions">
+                <UButton
+                    :to="create.url()"
+                    icon="i-lucide-sparkles"
+                    :label="$t('Generate an image')"
+                />
+                <UButton
+                    :to="index.url()"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-history"
+                    :label="$t('View history')"
+                />
+            </div>
+        </header>
 
-        <div class="flex flex-wrap gap-3">
-            <UButton
-                :to="create.url()"
-                icon="i-lucide-sparkles"
-                :label="$t('Generate an image')"
-            />
-            <UButton
-                :to="index.url()"
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-history"
-                :label="$t('View generation history')"
-            />
-        </div>
+        <section class="recent-section" aria-labelledby="recent-heading">
+            <div class="recent-heading">
+                <h2 id="recent-heading">{{ $t('Recent generations') }}</h2>
+                <UButton
+                    :to="index.url()"
+                    color="neutral"
+                    variant="ghost"
+                    trailing-icon="i-lucide-arrow-right"
+                    :label="$t('View all')"
+                />
+            </div>
 
-        <UCard>
-            <div class="space-y-5">
-                <div class="space-y-1">
-                    <h2 class="font-semibold text-highlighted">
-                        {{ $t('Recent generations') }}
-                    </h2>
-                    <p class="text-sm text-muted">
-                        {{
-                            $t(
-                                'Your five most recent requests and their current status.',
-                            )
-                        }}
-                    </p>
-                </div>
+            <div v-if="recentGenerations.length === 0" class="recent-empty">
+                <UIcon name="i-lucide-images" class="size-9 text-dimmed" />
+                <p class="text-sm text-muted">
+                    {{ $t('Your submitted image requests will appear here.') }}
+                </p>
+                <UButton
+                    :to="create.url()"
+                    :label="$t('Start your first generation')"
+                />
+            </div>
 
-                <div
-                    v-if="recentGenerations.length === 0"
-                    class="flex flex-col items-center gap-3 py-8 text-center"
+            <div v-else class="history-list">
+                <article
+                    v-for="generation in recentGenerations"
+                    :key="generation.uuid"
+                    class="history-row"
                 >
-                    <UIcon name="i-lucide-images" class="size-9 text-dimmed" />
-                    <p class="text-sm text-muted">
-                        {{
-                            $t(
-                                'Your submitted image requests will appear here.',
-                            )
-                        }}
-                    </p>
-                    <UButton
-                        :to="create.url()"
-                        :label="$t('Start your first generation')"
-                    />
-                </div>
-
-                <ul v-else class="divide-y divide-muted">
-                    <li
-                        v-for="generation in recentGenerations"
-                        :key="generation.uuid"
+                    <Link
+                        v-if="generation.image_url"
+                        :href="show.url(generation.uuid)"
+                        :aria-label="$t('View generation')"
+                        class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
+                        <img
+                            :src="generation.image_url"
+                            alt=""
+                            loading="lazy"
+                            class="history-thumb"
+                        />
+                    </Link>
+                    <div v-else class="history-thumb-placeholder">
+                        <UIcon name="i-lucide-image" class="size-6" />
+                    </div>
+
+                    <div class="history-main">
+                        <div class="history-status">
+                            <GenerationStatusBadges
+                                :status="generation.status"
+                                :stalled="generation.stalled"
+                            />
+                            <span class="history-date">{{
+                                $t('Submitted :date', {
+                                    date: formatDate(generation.created_at),
+                                })
+                            }}</span>
+                        </div>
                         <Link
                             :href="show.url(generation.uuid)"
-                            class="group flex flex-col gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                            class="history-prompt"
+                            >{{ generation.prompt }}</Link
                         >
-                            <div class="min-w-0 space-y-2">
-                                <GenerationStatusBadges
-                                    :status="generation.status"
-                                    :stalled="generation.stalled"
-                                />
-                                <p
-                                    class="line-clamp-2 font-medium break-words text-highlighted group-hover:text-primary"
-                                >
-                                    {{ generation.prompt }}
-                                </p>
-                                <p class="text-xs text-dimmed">
-                                    {{
-                                        $t('Submitted :date', {
-                                            date: formatDate(
-                                                generation.created_at,
-                                            ),
-                                        })
-                                    }}
-                                </p>
-                            </div>
-                            <div class="shrink-0 sm:text-right">
-                                <template
-                                    v-if="
-                                        generation.actual_user_charge !== null
-                                    "
-                                >
-                                    <p class="text-xs text-dimmed">
-                                        {{ $t('Actual charge') }}
-                                    </p>
-                                    <p
-                                        class="font-mono font-semibold text-highlighted tabular-nums"
-                                    >
-                                        ${{
-                                            displayDecimal(
-                                                generation.actual_user_charge,
-                                            )
-                                        }}
-                                    </p>
-                                </template>
-                                <template v-else>
-                                    <p class="text-xs text-dimmed">
-                                        {{ $t('Nominal estimate') }}
-                                    </p>
-                                    <p
-                                        class="font-mono font-semibold text-highlighted tabular-nums"
-                                    >
-                                        ${{
-                                            displayDecimal(
-                                                generation.quote.estimates
-                                                    .nominal.user_charge,
-                                            )
-                                        }}
-                                    </p>
-                                </template>
-                            </div>
-                        </Link>
-                    </li>
-                </ul>
+                        <p class="history-meta">
+                            {{ generation.size.replace('x', ' × ') }} ·
+                            {{
+                                $t(
+                                    generation.quality.charAt(0).toUpperCase() +
+                                        generation.quality.slice(1),
+                                )
+                            }}
+                        </p>
+                    </div>
+
+                    <div class="history-charge">
+                        <div>
+                            <p class="history-charge-label">
+                                {{
+                                    generation.actual_user_charge !== null
+                                        ? $t('Actual charge')
+                                        : $t('Nominal estimate')
+                                }}
+                            </p>
+                            <p class="history-amount">
+                                ${{
+                                    displayDecimal(
+                                        generation.actual_user_charge ??
+                                            generation.quote.estimates.nominal
+                                                .user_charge,
+                                    )
+                                }}
+                            </p>
+                            <p class="history-note">
+                                {{
+                                    generation.actual_user_charge !== null
+                                        ? $t('Based on actual token usage.')
+                                        : $t(
+                                              'Before actual token usage is known.',
+                                          )
+                                }}
+                            </p>
+                        </div>
+                        <UButton
+                            :to="show.url(generation.uuid)"
+                            color="neutral"
+                            variant="ghost"
+                            trailing-icon="i-lucide-arrow-right"
+                            :label="$t('View generation')"
+                            class="history-charge-action"
+                        />
+                    </div>
+                </article>
             </div>
-        </UCard>
+        </section>
     </div>
 </template>

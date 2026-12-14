@@ -37,7 +37,7 @@ class ApplicationSetting extends Model
     protected function casts(): array
     {
         return [
-            'markup_percentage' => 'decimal:9',
+            'markup_percentage' => 'decimal:2',
         ];
     }
 }

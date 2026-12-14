@@ -12,7 +12,15 @@ class UpdateMarkupRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'markup_percentage' => ['required', 'string', 'decimal:0,9', 'gte:0', 'lte:1000'],
+            'markup_percentage' => ['required', 'string', 'decimal:0,2', 'gte:0', 'lte:1000'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'markup_percentage.decimal' => 'Use no more than two decimal places for the markup percentage.',
         ];
     }
 }
