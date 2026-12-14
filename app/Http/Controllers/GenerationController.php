@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Credits\CreditBalanceService;
-use App\Generations\GenerationFormOptions;
-use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Http\Resources\GenerationResource;
 use App\Models\Generation;
-use App\Pricing\GenerationInput;
+use App\Models\WebhookEvent;
+use App\Services\Credits\CreditBalanceService;
+use App\Services\Generations\GenerationFormOptions;
+use App\Services\Generations\SubmitGeneration;
+use App\Services\Pricing\GenerationInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,6 +17,9 @@ use Inertia\Response;
 
 class GenerationController extends Controller
 {
+    /** Generations shown per page in History. */
+    private const int GENERATIONS_PER_PAGE = 15;
+
     public function index(Request $request): Response
     {
         $generations = Generation::query()
@@ -23,7 +27,7 @@ class GenerationController extends Controller
             ->with(['latestBackgroundJob', 'retryOf', 'creditReservation'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(15)
+            ->paginate(self::GENERATIONS_PER_PAGE)
             ->through(fn (Generation $generation): array => GenerationResource::make($generation)->resolve());
 
         return Inertia::render('Generations/Index', [
@@ -36,16 +40,28 @@ class GenerationController extends Controller
         abort_unless($request->user()->can('view', $generation), 404);
         $generation->load(['latestBackgroundJob', 'retryOf', 'creditReservation']);
 
-        if ($request->user()->can('viewDiagnostics', $generation)) {
+        $includeDiagnostics = $request->user()->can('viewDiagnostics', $generation);
+        $unmatchedWebhookEvents = collect();
+
+        if ($includeDiagnostics) {
             $generation->load([
                 'user',
                 'backgroundJobs' => fn ($query) => $query->orderBy('id'),
                 'webhookEvents' => fn ($query) => $query->orderByDesc('id'),
             ]);
+            $unmatchedWebhookEvents = WebhookEvent::query()
+                ->whereNull('generation_id')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get();
         }
 
         return Inertia::render('Generations/Show', [
-            'generation' => (new GenerationResource($generation, includeDiagnostics: true))->resolve(),
+            'generation' => (new GenerationResource(
+                $generation,
+                includeDiagnostics: $includeDiagnostics,
+                unmatchedWebhookEvents: $unmatchedWebhookEvents,
+            ))->resolve(),
         ]);
     }
 
@@ -62,7 +78,7 @@ class GenerationController extends Controller
     {
         /** @var array{prompt: string, size: string, quality: string, reference_images?: list<string>, submission_uuid: string, quote_token: string} $input */
         $input = $request->validated();
-        $generation = $submit->handle(
+        $generation = $submit->submit(
             $request->user(),
             GenerationInput::fromArray($input),
             $input['submission_uuid'],

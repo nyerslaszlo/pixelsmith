@@ -267,5 +267,18 @@
     "Your request is saved and waiting to start.": "Your request is saved and waiting to start.",
     "Your image is being generated. We'll update this page when it's ready.": "Your image is being generated. We'll update this page when it's ready.",
     "Your image is ready.": "Your image is ready.",
-    "We don't have a final result yet. We'll keep checking automatically; check back later and don't create a duplicate request.": "We don't have a final result yet. We'll keep checking automatically; check back later and don't create a duplicate request."
+    "We don't have a final result yet. We'll keep checking automatically; check back later and don't create a duplicate request.": "We don't have a final result yet. We'll keep checking automatically; check back later and don't create a duplicate request.",
+    "Provider Cost": "Provider Cost",
+    "You can add up to :count reference images.": "You can add up to :count reference images.",
+    "Reference image :number must be a valid URL starting with http:// or https://.": "Reference image :number must be a valid URL starting with http:// or https://.",
+    "Use no more than two decimal places for the markup percentage.": "Use no more than two decimal places for the markup percentage.",
+    "The selected date range cannot exceed :days inclusive UTC days.": "The selected date range cannot exceed :days inclusive UTC days.",
+    "Pixelforge usage is unavailable, so reconciliation could not be refreshed. Local financial figures are unchanged.": "Pixelforge usage is unavailable, so reconciliation could not be refreshed. Local financial figures are unchanged.",
+    "This legacy Generation has no provider environment fingerprint. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.": "This legacy Generation has no provider environment fingerprint. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.",
+    "This Generation belongs to a different Pixelforge API key or base URL. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.": "This Generation belongs to a different Pixelforge API key or base URL. It is excluded from current-key reconciliation but retained in local per-user and selected-range totals.",
+    "This successful Generation has no provider or legacy local completion timestamp and cannot be assigned to a billing day.": "This successful Generation has no provider or legacy local completion timestamp and cannot be assigned to a billing day.",
+    "The legacy local completion timestamp was used because the provider completion timestamp is missing.": "The legacy local completion timestamp was used because the provider completion timestamp is missing.",
+    "Provider and local completion timestamps disagree; the authoritative provider completion day was used.": "Provider and local completion timestamps disagree; the authoritative provider completion day was used.",
+    "Actual charges are missing, so this successful Generation is excluded from financial totals.": "Actual charges are missing, so this successful Generation is excluded from financial totals.",
+    "Token usage is unavailable; financial totals still include this Generation, but local token reconciliation is incomplete.": "Token usage is unavailable; financial totals still include this Generation, but local token reconciliation is incomplete."
 }

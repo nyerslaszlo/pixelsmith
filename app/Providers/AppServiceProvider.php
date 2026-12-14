@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
-use App\Enums\UserRole;
 use App\Models\User;
+use App\Policies\UserPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -29,7 +29,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('admin', fn (User $user): bool => $user->role === UserRole::Admin);
+        Gate::policy(User::class, UserPolicy::class);
 
         RateLimiter::for('generation-quotes', fn (Request $request): Limit => Limit::perMinute(
             (int) config('pixelforge.limits.quotes_per_user_per_minute'),

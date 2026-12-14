@@ -3,13 +3,13 @@
 use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\ReconcileGeneration;
-use App\Jobs\SubmitGeneration;
+use App\Jobs\ReconcileGenerationJob;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\PixelforgeClient;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -49,8 +49,8 @@ function runGenerationReconciliation(
     BackgroundJob $backgroundJob,
     int $poll = 0,
     bool $resolveTerminalConflict = false,
-): ReconcileGeneration {
-    $job = (new ReconcileGeneration($backgroundJob->id, $poll, $resolveTerminalConflict))
+): ReconcileGenerationJob {
+    $job = (new ReconcileGenerationJob($backgroundJob->id, $poll, $resolveTerminalConflict))
         ->withFakeQueueInteractions();
     $job->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
@@ -60,14 +60,14 @@ function runGenerationReconciliation(
 test('an accepted submission schedules its first reconciliation after ten seconds', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations' => Http::response(reconciliationProviderPayload(), 202),
     ]);
     $submission = BackgroundJob::factory()->create();
 
-    (new SubmitGeneration($submission->id))->handle(
+    (new SubmitGenerationJob($submission->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -77,7 +77,7 @@ test('an accepted submission schedules its first reconciliation after ten second
     expect($generation->provider_id)->toBe('gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K')
         ->and($reconciliation->generation_id)->toBe($generation->id)
         ->and($reconciliation->available_at?->toIso8601String())->toBe(now()->addSeconds(10)->toIso8601String());
-    Queue::assertPushed(ReconcileGeneration::class, function (ReconcileGeneration $job) use ($reconciliation): bool {
+    Queue::assertPushed(ReconcileGenerationJob::class, function (ReconcileGenerationJob $job) use ($reconciliation): bool {
         return $job->backgroundJobId === $reconciliation->id && $job->delay === 10;
     });
 });
@@ -85,7 +85,7 @@ test('an accepted submission schedules its first reconciliation after ten second
 test('non-terminal polls chain after thirty seconds and then sixty seconds with slight jitter', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K')
         ->push(reconciliationProviderPayload())
@@ -106,7 +106,7 @@ test('non-terminal polls chain after thirty seconds and then sixty seconds with 
         ->and($firstPoll->attempts)->toBe(1)
         ->and($firstPoll->last_attempt_at?->toIso8601String())->toBe(now()->toIso8601String())
         ->and($firstPoll->progress)->toContain('queued');
-    Queue::assertPushed(ReconcileGeneration::class, fn (ReconcileGeneration $job): bool => $job->poll === 1 && $job->delay === 30);
+    Queue::assertPushed(ReconcileGenerationJob::class, fn (ReconcileGenerationJob $job): bool => $job->poll === 1 && $job->delay === 30);
 
     $secondPoll = BackgroundJob::query()->whereKeyNot($firstPoll->id)->sole();
     $this->travel(30)->seconds();
@@ -115,7 +115,7 @@ test('non-terminal polls chain after thirty seconds and then sixty seconds with 
     expect($secondPoll->refresh()->status)->toBe(BackgroundJobStatus::Completed)
         ->and($generation->refresh()->status)->toBe(GenerationStatus::Processing)
         ->and($generation->stalled)->toBeFalse();
-    Queue::assertPushed(ReconcileGeneration::class, function (ReconcileGeneration $job): bool {
+    Queue::assertPushed(ReconcileGenerationJob::class, function (ReconcileGenerationJob $job): bool {
         return $job->poll === 2 && $job->delay >= 55 && $job->delay <= 65;
     });
     Http::assertSentCount(2);
@@ -123,7 +123,7 @@ test('non-terminal polls chain after thirty seconds and then sixty seconds with 
 
 test('a regular poll observing terminal local work exits without provider calls or state changes', function () {
     $this->freezeTime();
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     $generation = Generation::factory()->create([
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
@@ -150,7 +150,7 @@ test('a regular poll observing terminal local work exits without provider calls 
 test('a non-terminal provider result older than five minutes is stalled but not failed', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response(reconciliationProviderPayload('processing')),
@@ -174,13 +174,13 @@ test('a non-terminal provider result older than five minutes is stalled but not 
         ->and($generation->actual_user_charge)->toBeNull()
         ->and($backgroundJob->refresh()->status)->toBe(BackgroundJobStatus::Completed)
         ->and($backgroundJob->failure_code)->toBeNull();
-    Queue::assertPushed(ReconcileGeneration::class, fn (ReconcileGeneration $job): bool => $job->poll === 5);
+    Queue::assertPushed(ReconcileGenerationJob::class, fn (ReconcileGenerationJob $job): bool => $job->poll === 5);
 });
 
 test('a late terminal retrieval succeeds after missed intermediate events and clears stalled state', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response(reconciliationProviderPayload('succeeded')),
@@ -214,7 +214,7 @@ test('reconciliation waits for shared outbound capacity without consuming a prov
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
     config()->set('pixelforge.limits.authenticated_requests_per_minute', 1);
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response(reconciliationProviderPayload()),
@@ -289,7 +289,7 @@ test('an administrator sees reconciliation responses in existing job diagnostics
 
 test('authoritative conflict recovery recalculates success charges from retrieved usage and locked rates', function () {
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response(reconciliationProviderPayload('succeeded')),
@@ -322,7 +322,7 @@ test('authoritative conflict recovery recalculates success charges from retrieve
 
 test('a failed reconciliation job preserves diagnostics and schedules nonterminal recovery', function () {
     $this->freezeTime();
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     $generation = Generation::factory()->create([
         'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K',
         'status' => GenerationStatus::Processing,
@@ -334,7 +334,7 @@ test('a failed reconciliation job preserves diagnostics and schedules nontermina
         'started_at' => now(),
     ]);
 
-    (new ReconcileGeneration($backgroundJob->id, poll: 3))->failed(new RuntimeException('Sensitive database details'));
+    (new ReconcileGenerationJob($backgroundJob->id, poll: 3))->failed(new RuntimeException('Sensitive database details'));
 
     $backgroundJob->refresh();
     $recovery = BackgroundJob::query()->whereKeyNot($backgroundJob->id)->sole();
@@ -348,7 +348,7 @@ test('a failed reconciliation job preserves diagnostics and schedules nontermina
         ->and($recovery->available_at?->timestamp)->toBeGreaterThanOrEqual(now()->addSeconds(55)->timestamp)
         ->and($recovery->available_at?->timestamp)->toBeLessThanOrEqual(now()->addSeconds(65)->timestamp)
         ->and($generation->refresh()->status)->toBe(GenerationStatus::Processing);
-    Queue::assertPushed(ReconcileGeneration::class, fn (ReconcileGeneration $job): bool => $job->backgroundJobId === $recovery->id
+    Queue::assertPushed(ReconcileGenerationJob::class, fn (ReconcileGenerationJob $job): bool => $job->backgroundJobId === $recovery->id
         && $job->poll === 4
         && $job->delay >= 55
         && $job->delay <= 65);
@@ -357,7 +357,7 @@ test('a failed reconciliation job preserves diagnostics and schedules nontermina
 test('a transient retrieval response retains non-terminal work and schedules another attempt', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response([

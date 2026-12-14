@@ -1,9 +1,9 @@
 <?php
 
-use App\Credits\CreditBalanceService;
 use App\Enums\CreditEntryKind;
 use App\Models\CreditEntry;
 use App\Models\User;
+use App\Services\Credits\CreditBalanceService;
 use Illuminate\Support\Facades\Concurrency;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;

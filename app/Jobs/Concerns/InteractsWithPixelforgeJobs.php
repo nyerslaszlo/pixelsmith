@@ -3,7 +3,7 @@
 namespace App\Jobs\Concerns;
 
 use App\Enums\BackgroundJobStatus;
-use App\Events\GenerationUpdated;
+use App\Events\GenerationUpdatedEvent;
 use App\Models\BackgroundJob;
 use Illuminate\Support\Facades\DB;
 
@@ -26,7 +26,7 @@ trait InteractsWithPixelforgeJobs
             'failure_message' => 'The shared authenticated Pixelforge request limit was reached before the provider call.',
             'available_at' => now()->addSeconds($delay),
         ]);
-        DB::afterCommit(fn () => GenerationUpdated::dispatch($backgroundJob->generation));
+        DB::afterCommit(fn () => GenerationUpdatedEvent::dispatch($backgroundJob->generation));
 
         $this->release($delay);
     }

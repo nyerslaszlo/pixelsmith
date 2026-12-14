@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Generations\FinancialReport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FinancialReportRequest;
 use App\Models\User;
-use App\Pixelforge\UsageReportRepository;
-use App\Pixelforge\UsageReportUnavailable;
+use App\Services\Generations\FinancialReport;
+use App\Services\Pixelforge\UsageReportRepository;
+use App\Services\Pixelforge\UsageReportUnavailable;
 use Inertia\Inertia;
 use Inertia\Response;
 

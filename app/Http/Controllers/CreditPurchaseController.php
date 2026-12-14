@@ -2,19 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Credits\CreditBalanceService;
+use App\Http\Requests\StoreCreditPurchaseRequest;
+use App\Services\Credits\CreditBalanceService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class CreditPurchaseController extends Controller
 {
-    public function store(Request $request, CreditBalanceService $creditBalances): RedirectResponse
+    public function store(StoreCreditPurchaseRequest $request, CreditBalanceService $creditBalances): RedirectResponse
     {
         /** @var array{idempotency_uuid: string} $input */
-        $input = $request->validate([
-            'idempotency_uuid' => ['required', 'uuid'],
-        ]);
+        $input = $request->validated();
         $purchase = $creditBalances->purchase($request->user(), $input['idempotency_uuid']);
         $entry = $purchase['entry'];
 

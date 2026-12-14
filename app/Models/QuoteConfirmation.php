@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Pricing\GenerationInput;
-use App\Pricing\GenerationQuote;
+use App\Services\Pricing\GenerationInput;
+use App\Services\Pricing\GenerationQuote;
 use Database\Factories\QuoteConfirmationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;

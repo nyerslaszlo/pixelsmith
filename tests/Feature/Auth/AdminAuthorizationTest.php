@@ -4,7 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
-    Route::middleware(['auth', 'can:admin'])
+    Route::middleware(['auth', 'can:admin,'.User::class])
         ->get('/_testing/admin-only', fn () => response()->noContent());
 });
 

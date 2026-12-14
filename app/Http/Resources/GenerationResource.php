@@ -8,6 +8,7 @@ use App\Models\Generation;
 use App\Models\WebhookEvent;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /**
  * @mixin Generation
@@ -15,14 +16,22 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * @phpstan-type EstimateArray array{tokens: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int}, provider_cost: string, user_charge: string}
  * @phpstan-type WebhookDiagnosticArray array{id: int, provider_event_id: string, type: string, processing_state: string, processing_error: string|null, delivery_attempt: int|null, signature_timestamp: string, received_at: string, processed_at: string|null}
  * @phpstan-type JobDiagnosticArray array{type: string, status: string, queue_uuid: string|null, attempts: int, progress: string|null, failure_code: string|null, failure_message: string|null, queued_at: string, available_at: string|null, started_at: string|null, last_attempt_at: string|null, finished_at: string|null, failed_at: string|null}
- * @phpstan-type DiagnosticsArray array{owner: array{name: string, email: string}, provider_id: string|null, provider_error_code: string|null, actual_provider_cost: string|null, webhook_events: array<int, WebhookDiagnosticArray>, unmatched_webhook_events: array<int, WebhookDiagnosticArray>, jobs: array<int, JobDiagnosticArray>}
+ * @phpstan-type DiagnosticsArray array{owner: array{name: string, email: string}|null, provider_id: string|null, provider_error_code: string|null, actual_provider_cost: string|null, webhook_events: array<int, WebhookDiagnosticArray>, unmatched_webhook_events: array<int, WebhookDiagnosticArray>, jobs: array<int, JobDiagnosticArray>}
  * @phpstan-type GenerationArray array{uuid: string, prompt: string, size: string, quality: string, reference_images: list<string>, status: string, stalled: bool, failure: array{type: string}|null, can_retry: bool, diagnostics: DiagnosticsArray|\Illuminate\Http\Resources\MissingValue, quote: array{rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, markup_percentage: string, estimates: array{minimum: EstimateArray, nominal: EstimateArray, maximum: EstimateArray}}, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens?: int}|null, actual_user_charge: string|null, reservation: array{state: string, maximum_amount: string, actual_amount: string|null, reserved_at: string, settled_at: string|null, released_at: string|null}|null, image_url: string|null, image_url_expires_at: string|null, provider_created_at: string|null, provider_started_at: string|null, provider_completed_at: string|null, accepted_at: string|null, completed_at: string|null, created_at: string, retry_of_uuid: string|null, job: array{type: string, status: string, queued_at: string, available_at: string|null, started_at: string|null, finished_at: string|null}|null}
  */
 class GenerationResource extends JsonResource
 {
-    public function __construct(mixed $resource, private bool $includeDiagnostics = false)
-    {
+    /** @var Collection<int, WebhookEvent> */
+    private Collection $unmatchedWebhookEvents;
+
+    /** @param Collection<int, WebhookEvent>|null $unmatchedWebhookEvents */
+    public function __construct(
+        mixed $resource,
+        private bool $includeDiagnostics = false,
+        ?Collection $unmatchedWebhookEvents = null,
+    ) {
         parent::__construct($resource);
+        $this->unmatchedWebhookEvents = $unmatchedWebhookEvents ?? collect();
     }
 
     /** @return GenerationArray */
@@ -40,7 +49,7 @@ class GenerationResource extends JsonResource
             'can_retry' => $this->resource->isRetryEligible()
                 && ($request->user()?->can('retry', $this->resource) ?? false),
             'diagnostics' => $this->when(
-                $this->includeDiagnostics && ($request->user()?->can('viewDiagnostics', $this->resource) ?? false),
+                $this->includeDiagnostics,
                 fn (): array => $this->diagnostics(),
             ),
             'quote' => [
@@ -54,14 +63,7 @@ class GenerationResource extends JsonResource
             ],
             'usage' => $this->usage,
             'actual_user_charge' => $this->actual_user_charge,
-            'reservation' => $this->creditReservation === null ? null : [
-                'state' => $this->creditReservation->state->value,
-                'maximum_amount' => $this->creditReservation->maximum_amount,
-                'actual_amount' => $this->creditReservation->actual_amount,
-                'reserved_at' => $this->creditReservation->reserved_at->toJSON(),
-                'settled_at' => $this->creditReservation->settled_at?->toJSON(),
-                'released_at' => $this->creditReservation->released_at?->toJSON(),
-            ],
+            'reservation' => $this->relationLoaded('creditReservation') ? $this->reservation() : null,
             'image_url' => $this->image_url,
             'image_url_expires_at' => $this->image_url_expires_at?->toJSON(),
             'provider_created_at' => $this->provider_created_at?->toJSON(),
@@ -70,22 +72,53 @@ class GenerationResource extends JsonResource
             'accepted_at' => $this->accepted_at?->toJSON(),
             'completed_at' => $this->completed_at?->toJSON(),
             'created_at' => $this->created_at->toJSON(),
-            'retry_of_uuid' => $this->retryOf?->uuid,
-            'job' => $this->latestBackgroundJob === null ? null : [
-                'type' => $this->latestBackgroundJob->type->value,
-                'status' => $this->latestBackgroundJob->status->value,
-                'queued_at' => $this->latestBackgroundJob->queued_at->toJSON(),
-                'available_at' => $this->latestBackgroundJob->available_at?->toJSON(),
-                'started_at' => $this->latestBackgroundJob->started_at?->toJSON(),
-                'finished_at' => $this->latestBackgroundJob->finished_at?->toJSON(),
-            ],
+            'retry_of_uuid' => $this->relationLoaded('retryOf') ? $this->retryOf?->uuid : null,
+            'job' => $this->relationLoaded('latestBackgroundJob') ? $this->job() : null,
+        ];
+    }
+
+    /** @return array{state: string, maximum_amount: string, actual_amount: string|null, reserved_at: string, settled_at: string|null, released_at: string|null}|null */
+    private function reservation(): ?array
+    {
+        $reservation = $this->creditReservation;
+
+        if ($reservation === null) {
+            return null;
+        }
+
+        return [
+            'state' => $reservation->state->value,
+            'maximum_amount' => $reservation->maximum_amount,
+            'actual_amount' => $reservation->actual_amount,
+            'reserved_at' => $reservation->reserved_at->toJSON(),
+            'settled_at' => $reservation->settled_at?->toJSON(),
+            'released_at' => $reservation->released_at?->toJSON(),
+        ];
+    }
+
+    /** @return array{type: string, status: string, queued_at: string, available_at: string|null, started_at: string|null, finished_at: string|null}|null */
+    private function job(): ?array
+    {
+        $job = $this->latestBackgroundJob;
+
+        if ($job === null) {
+            return null;
+        }
+
+        return [
+            'type' => $job->type->value,
+            'status' => $job->status->value,
+            'queued_at' => $job->queued_at->toJSON(),
+            'available_at' => $job->available_at?->toJSON(),
+            'started_at' => $job->started_at?->toJSON(),
+            'finished_at' => $job->finished_at?->toJSON(),
         ];
     }
 
     /** @return array{type: string}|null */
     private function publicFailure(): ?array
     {
-        $job = $this->latestBackgroundJob;
+        $job = $this->relationLoaded('latestBackgroundJob') ? $this->latestBackgroundJob : null;
         $code = $job?->failure_code;
 
         if (! $this->status->isTerminal() && in_array($code, ['network_outcome_unknown', 'unexpected_submission_error'], true)) {
@@ -113,26 +146,24 @@ class GenerationResource extends JsonResource
     private function diagnostics(): array
     {
         return [
-            'owner' => [
+            'owner' => $this->relationLoaded('user') ? [
                 'name' => $this->user->name,
                 'email' => $this->user->email,
-            ],
+            ] : null,
             'provider_id' => $this->provider_id,
             'provider_error_code' => $this->provider_error_code,
             'actual_provider_cost' => $this->actual_provider_cost,
-            'webhook_events' => $this->webhookEvents
+            'webhook_events' => $this->relationLoaded('webhookEvents')
+                ? $this->webhookEvents
+                    ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
+                    ->values()
+                    ->all()
+                : [],
+            'unmatched_webhook_events' => $this->unmatchedWebhookEvents
                 ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
                 ->values()
                 ->all(),
-            'unmatched_webhook_events' => WebhookEvent::query()
-                ->whereNull('generation_id')
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get()
-                ->map(fn (WebhookEvent $event): array => $this->webhookDiagnostic($event))
-                ->values()
-                ->all(),
-            'jobs' => $this->backgroundJobs->map(fn (BackgroundJob $job): array => [
+            'jobs' => $this->relationLoaded('backgroundJobs') ? $this->backgroundJobs->map(fn (BackgroundJob $job): array => [
                 'type' => $job->type->value,
                 'status' => $job->status->value,
                 'queue_uuid' => $job->queue_uuid,
@@ -146,7 +177,7 @@ class GenerationResource extends JsonResource
                 'last_attempt_at' => $job->last_attempt_at?->toJSON(),
                 'finished_at' => $job->finished_at?->toJSON(),
                 'failed_at' => $job->failed_at?->toJSON(),
-            ])->values()->all(),
+            ])->values()->all() : [],
         ];
     }
 

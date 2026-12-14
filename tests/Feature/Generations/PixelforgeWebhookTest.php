@@ -4,14 +4,14 @@ use App\Enums\BackgroundJobStatus;
 use App\Enums\BackgroundJobType;
 use App\Enums\GenerationStatus;
 use App\Enums\WebhookProcessingState;
-use App\Events\GenerationUpdated;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\ReconcileGeneration;
+use App\Events\GenerationUpdatedEvent;
+use App\Jobs\ReconcileGenerationJob;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
 use App\Models\WebhookEvent;
-use App\Pixelforge\PixelforgeClient;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -188,7 +188,7 @@ test('a duplicate provider event ID succeeds without storing or applying the eve
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
     $generation = Generation::factory()->create(['status' => GenerationStatus::Queued]);
     $event = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
-    Event::fake([GenerationUpdated::class]);
+    Event::fake([GenerationUpdatedEvent::class]);
 
     postSignedPixelforgeWebhook($this, $event)->assertOk();
     postSignedPixelforgeWebhook($this, $event, timestamp: now()->addSecond()->timestamp)
@@ -197,7 +197,7 @@ test('a duplicate provider event ID succeeds without storing or applying the eve
     expect(WebhookEvent::query()->count())->toBe(1)
         ->and($generation->refresh()->actual_provider_cost)->toBe('0.305510000')
         ->and($generation->actual_user_charge)->toBe('0.381887500');
-    Event::assertDispatchedTimes(GenerationUpdated::class, 1);
+    Event::assertDispatchedTimes(GenerationUpdatedEvent::class, 1);
 });
 
 test('a failed signed event retains sanitized admin history and can be retried', function () {
@@ -350,7 +350,7 @@ test('a valid unknown generation is acknowledged and retained without fabricatin
 
 test('a conflicting terminal event is preserved without last delivery winning and queues authoritative retrieval', function () {
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     $generation = Generation::factory()->create(['status' => GenerationStatus::Processing]);
     $success = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
@@ -378,14 +378,14 @@ test('a conflicting terminal event is preserved without last delivery winning an
     $backgroundJob = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
     expect($backgroundJob->generation_id)->toBe($generation->id)
         ->and($backgroundJob->user_id)->toBe($generation->user_id);
-    Queue::assertPushed(ReconcileGeneration::class, function (ReconcileGeneration $job) use ($backgroundJob): bool {
+    Queue::assertPushed(ReconcileGenerationJob::class, function (ReconcileGenerationJob $job) use ($backgroundJob): bool {
         return $job->backgroundJobId === $backgroundJob->id && $job->resolveTerminalConflict;
     });
 });
 
 test('authoritative retrieval resolves a preserved terminal conflict from provider truth', function () {
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     $generation = Generation::factory()->create(['status' => GenerationStatus::Processing]);
     $success = pixelforgeGenerationEvent($generation, GenerationStatus::Succeeded->value);
     $conflict = pixelforgeGenerationEvent(
@@ -401,7 +401,7 @@ test('authoritative retrieval resolves a preserved terminal conflict from provid
     postSignedPixelforgeWebhook($this, $success)->assertOk();
     postSignedPixelforgeWebhook($this, $conflict)->assertOk();
     $backgroundJob = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
-    (new ReconcileGeneration($backgroundJob->id, resolveTerminalConflict: true))->handle(
+    (new ReconcileGenerationJob($backgroundJob->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -518,11 +518,11 @@ test('a changed generation broadcasts its update after the webhook transaction',
     config()->set('pixelforge.webhook_secret', 'test-webhook-secret');
     $generation = Generation::factory()->create(['status' => GenerationStatus::Queued]);
     $event = pixelforgeGenerationEvent($generation, GenerationStatus::Processing->value);
-    Event::fake([GenerationUpdated::class]);
+    Event::fake([GenerationUpdatedEvent::class]);
 
     postSignedPixelforgeWebhook($this, $event)->assertOk();
 
-    Event::assertDispatched(GenerationUpdated::class, function (GenerationUpdated $broadcast) use ($generation): bool {
+    Event::assertDispatched(GenerationUpdatedEvent::class, function (GenerationUpdatedEvent $broadcast) use ($generation): bool {
         return $broadcast->generation->is($generation)
             && $broadcast->generation->status === GenerationStatus::Processing
             && $broadcast->broadcastWith() === ['uuid' => $generation->uuid]

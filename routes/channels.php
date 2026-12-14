@@ -15,9 +15,9 @@ Broadcast::channel('users.{id}.generations', function (User $user, string $id): 
 });
 
 Broadcast::channel('admin.generations', function (User $user): bool {
-    return $user->can('admin');
+    return $user->can('admin', User::class);
 });
 
-Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (string) $user->id === (string) $id;
+Broadcast::channel('App.Models.User.{id}', function (User $user, string $id): bool {
+    return (string) $user->id === $id;
 });

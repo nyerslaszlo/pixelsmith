@@ -65,7 +65,7 @@ function purchaseCredits(): void {
 <template>
     <section
         aria-labelledby="credit-balance-heading"
-        class="credit-editorial mt-6 flex flex-col gap-5 rounded-xl border border-muted bg-elevated/30 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6"
+        class="mt-6 flex flex-col gap-5 rounded-xl border border-muted bg-elevated/30 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6"
     >
         <div>
             <div class="flex items-baseline gap-3">

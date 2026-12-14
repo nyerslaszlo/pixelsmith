@@ -1,20 +1,21 @@
 <?php
 
-use App\Credits\CreditBalanceService;
 use App\Enums\BackgroundJobType;
 use App\Enums\CreditEntryKind;
 use App\Enums\GenerationStatus;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\ReconcileGeneration;
-use App\Jobs\SubmitGeneration;
+use App\Jobs\ReconcileGenerationJob;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\BackgroundJob;
 use App\Models\CreditEntry;
 use App\Models\CreditReservation;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\PixelforgeClient;
-use App\Pricing\GenerationInput;
+use App\Services\Credits\CreditBalanceService;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Generations\SubmitGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
+use App\Services\Pricing\GenerationInput;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Concurrency;
 use Illuminate\Support\Facades\DB;
@@ -149,7 +150,7 @@ test('an exactly affordable submission atomically creates its generation and max
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     CreditEntry::factory()->for($user)->create(['amount' => '0.467343750']);
@@ -170,7 +171,7 @@ test('an exactly affordable submission atomically creates its generation and max
         'released_at' => null,
     ]);
     expect(BackgroundJob::query()->count())->toBe(1);
-    Queue::assertPushed(SubmitGeneration::class, 1);
+    Queue::assertPushed(SubmitGenerationJob::class, 1);
     actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('creditBalance.reserved', '0.467343750')
         ->where('creditBalance.available', '0.000000000')
@@ -200,7 +201,7 @@ test('submission one nanodollar short rejects safely before persistence dispatch
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     CreditEntry::factory()->for($user)->create(['amount' => '0.467343749']);
@@ -226,7 +227,7 @@ test('success settles actual charge once and releases the unused hold across dup
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $generation = reserveThroughHttp($user);
 
@@ -261,7 +262,7 @@ test('an authoritative success to failure correction appends one charge reversal
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class, ReconcileGenerationJob::class]);
     $user = User::factory()->create();
     $generation = reserveThroughHttp($user);
     postReservationWebhook($this, reservationGenerationEvent($generation, 'succeeded', 'evt_conflict_original_success'))->assertOk();
@@ -272,11 +273,11 @@ test('an authoritative success to failure correction appends one charge reversal
     ]);
     $reconciliation = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
 
-    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+    (new ReconcileGenerationJob($reconciliation->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
-    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+    (new ReconcileGenerationJob($reconciliation->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -314,7 +315,7 @@ test('an authoritative failure to success correction appends one actual charge a
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class, ReconcileGenerationJob::class]);
     $user = User::factory()->create();
     $generation = reserveThroughHttp($user);
     postReservationWebhook($this, reservationGenerationEvent($generation, 'failed', 'evt_conflict_original_failure'))->assertOk();
@@ -325,11 +326,11 @@ test('an authoritative failure to success correction appends one actual charge a
     ]);
     $reconciliation = BackgroundJob::query()->where('type', BackgroundJobType::Reconciliation)->sole();
 
-    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+    (new ReconcileGenerationJob($reconciliation->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
-    (new ReconcileGeneration($reconciliation->id, resolveTerminalConflict: true))->handle(
+    (new ReconcileGenerationJob($reconciliation->id, resolveTerminalConflict: true))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -362,7 +363,7 @@ test('failure releases the full reservation and leaves a zero charge without a c
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $generation = reserveThroughHttp($user);
 
@@ -389,7 +390,7 @@ test('an insufficient user can purchase the exact requirement and recover with a
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     config()->set('credits.pack.amount', '0.467343750');
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
@@ -419,11 +420,11 @@ test('a permanent submission failure releases its hold through the queued job bo
             'error' => ['code' => 'content_policy_violation'],
         ], 422),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $generation = reserveThroughHttp($user);
 
-    (new SubmitGeneration($generation->backgroundJobs()->sole()->id))->handle(
+    (new SubmitGenerationJob($generation->backgroundJobs()->sole()->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -447,11 +448,11 @@ test('ambiguous submission recovery keeps its hold until reconciliation reaches 
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
         'https://pixelforge.promptedit.dev/v1/generations' => Http::failedConnection(),
     ]);
-    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class, ReconcileGenerationJob::class]);
     $generation = reserveThroughHttp($user);
     $submission = $generation->backgroundJobs()->sole();
 
-    (new SubmitGeneration($submission->id))->withFakeQueueInteractions()->handle(
+    (new SubmitGenerationJob($submission->id))->withFakeQueueInteractions()->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -468,7 +469,7 @@ test('ambiguous submission recovery keeps its hold until reconciliation reaches 
         'type' => BackgroundJobType::Reconciliation,
     ]);
 
-    (new ReconcileGeneration($reconciliation->id))->handle(
+    (new ReconcileGenerationJob($reconciliation->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -495,12 +496,12 @@ test('stalled processing keeps the reservation active during reconciliation', fu
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/generations/gen_stalled_reservation' => Http::response($provider),
     ]);
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     $reconciliation = BackgroundJob::factory()->for($generation)->for($generation->user)->create([
         'type' => BackgroundJobType::Reconciliation,
     ]);
 
-    (new ReconcileGeneration($reconciliation->id))->handle(
+    (new ReconcileGenerationJob($reconciliation->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -516,7 +517,7 @@ test('a confirmed retry uses a fresh quote and reservation without changing the 
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $original = reserveThroughHttp($user);
     postReservationWebhook($this, reservationGenerationEvent($original, 'failed', 'evt_retry_released_original'))->assertOk();
@@ -561,7 +562,7 @@ test('concurrent submissions serialize on the user balance and cannot collective
                 config()->set('queue.default', 'database');
 
                 try {
-                    app(App\Generations\SubmitGeneration::class)->handle(
+                    app(SubmitGeneration::class)->submit(
                         User::query()->findOrFail($userId),
                         GenerationInput::fromArray($input),
                         $input['submission_uuid'],
@@ -620,7 +621,7 @@ test('a purchase and submission racing for the same balance never overspend eith
             config()->set('queue.default', 'database');
 
             try {
-                app(App\Generations\SubmitGeneration::class)->handle(
+                app(SubmitGeneration::class)->submit(
                     User::query()->findOrFail($userId),
                     GenerationInput::fromArray($input),
                     $input['submission_uuid'],

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Credits\CreditBalanceService;
-use App\Generations\GenerationFormOptions;
-use App\Generations\SubmitGeneration;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Models\Generation;
-use App\Pricing\GenerationInput;
+use App\Services\Credits\CreditBalanceService;
+use App\Services\Generations\GenerationFormOptions;
+use App\Services\Generations\SubmitGeneration;
+use App\Services\Pricing\GenerationInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +31,7 @@ class GenerationRetryController extends Controller
             ]);
         }
 
-        $retry = $submit->handle(
+        $retry = $submit->submit(
             $request->user(),
             GenerationInput::fromArray($input),
             $input['submission_uuid'],

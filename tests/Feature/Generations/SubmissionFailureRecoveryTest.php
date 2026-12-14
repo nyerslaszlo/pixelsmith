@@ -2,20 +2,20 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
-use App\Events\GenerationUpdated;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\ReconcileGeneration;
-use App\Jobs\SubmitGeneration;
+use App\Events\GenerationUpdatedEvent;
+use App\Jobs\ReconcileGenerationJob;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
-use App\Pixelforge\PixelforgeClient;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-function runSubmissionJob(BackgroundJob $backgroundJob): SubmitGeneration
+function runSubmissionJob(BackgroundJob $backgroundJob): SubmitGenerationJob
 {
-    $job = (new SubmitGeneration($backgroundJob->id))->withFakeQueueInteractions();
+    $job = (new SubmitGenerationJob($backgroundJob->id))->withFakeQueueInteractions();
     $job->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
     return $job;
@@ -52,7 +52,7 @@ test('an ambiguous network failure retries with exponential backoff without chan
         'https://pixelforge.promptedit.dev/v1/generations' => Http::failedConnection(),
     ]);
     $backgroundJob = BackgroundJob::factory()->create();
-    Event::fake([GenerationUpdated::class]);
+    Event::fake([GenerationUpdatedEvent::class]);
 
     $job = runSubmissionJob($backgroundJob);
 
@@ -67,7 +67,7 @@ test('an ambiguous network failure retries with exponential backoff without chan
         ->and($backgroundJob->generation->stalled)->toBeFalse()
         ->and($backgroundJob->generation->completed_at)->toBeNull();
     Http::assertSentCount(1);
-    Event::assertDispatched(GenerationUpdated::class, function (GenerationUpdated $event) use ($backgroundJob): bool {
+    Event::assertDispatched(GenerationUpdatedEvent::class, function (GenerationUpdatedEvent $event) use ($backgroundJob): bool {
         return $event->generation->is($backgroundJob->generation)
             && ! $event->generation->stalled;
     });
@@ -131,10 +131,10 @@ test('transient provider rejections respect Retry-After without exposing provide
 
 test('unexpected job failures retain sanitized diagnostics and schedule idempotent recovery', function () {
     $this->freezeTime();
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $backgroundJob = BackgroundJob::factory()->create();
 
-    (new SubmitGeneration($backgroundJob->id))->failed(new RuntimeException('Bearer credential and raw stack trace'));
+    (new SubmitGenerationJob($backgroundJob->id))->failed(new RuntimeException('Bearer credential and raw stack trace'));
 
     $backgroundJob->refresh();
     $recovery = BackgroundJob::query()->whereKeyNot($backgroundJob->id)->sole();
@@ -149,7 +149,7 @@ test('unexpected job failures retain sanitized diagnostics and schedule idempote
         ->and($recovery->status)->toBe(BackgroundJobStatus::Pending)
         ->and($recovery->failure_code)->toBe('unexpected_submission_error')
         ->and($recovery->available_at?->toIso8601String())->toBe(now()->addMinute()->toIso8601String());
-    Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->backgroundJobId === $recovery->id && $job->delay === 60);
+    Queue::assertPushed(SubmitGenerationJob::class, fn (SubmitGenerationJob $job): bool => $job->backgroundJobId === $recovery->id && $job->delay === 60);
 });
 
 test('accepted provider failures retain only documented codes and discard raw error messages', function (string $code, ?string $expectedCode) {
@@ -188,7 +188,7 @@ test('accepted provider failures retain only documented codes and discard raw er
 test('the shared authenticated limiter covers create and retrieve calls without consuming a provider attempt', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     config()->set('pixelforge.limits.authenticated_requests_per_minute', 2);
     Http::preventStrayRequests();
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations')
@@ -253,7 +253,7 @@ test('transient retries stop after five attempts with exponential backoff', func
 test('exhausted ambiguous attempts continue with the original key until the provider outcome is known', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     $responses = Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations');
 
@@ -341,7 +341,7 @@ test('permanent provider rejections stop immediately without a delayed retry', f
 test('an ambiguous retry reuses the original provider key and merges the recovered generation', function () {
     $this->freezeTime();
     config()->set('pixelforge.api_key', 'test-key');
-    Queue::fake([ReconcileGeneration::class]);
+    Queue::fake([ReconcileGenerationJob::class]);
     Http::preventStrayRequests();
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/generations')
         ->pushFailedConnection()

@@ -2,7 +2,7 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
-use App\Jobs\SubmitGeneration;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
@@ -18,7 +18,7 @@ require_once __DIR__.'/../../Fixtures/pixelforge.php';
 
 test('an owned confirmed provider failure opens Generate prefilled without provider work', function () {
     Http::preventStrayRequests();
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $generation = Generation::factory()->for($user)->create([
         'prompt' => 'A fox beside a moonlit lake',
@@ -156,7 +156,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(retryPricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '40']);
     $user = User::factory()->create();
     $original = Generation::factory()->for($user)->create([
@@ -210,7 +210,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
         ->and($event->fresh()->toArray())->toEqual($eventBefore)
         ->and($original->webhookEvents)->toHaveCount(1);
 
-    Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job): bool => $job->backgroundJobId === $retry->backgroundJobs->sole()->id);
+    Queue::assertPushed(SubmitGenerationJob::class, fn (SubmitGenerationJob $job): bool => $job->backgroundJobId === $retry->backgroundJobs->sole()->id);
     Http::assertSentCount(1);
 
     actingAs($user)->post(route('generations.retry.store', $original), $freshConfirmation)
@@ -218,7 +218,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
 
     expect(Generation::query()->count())->toBe(2)
         ->and(BackgroundJob::query()->count())->toBe(2);
-    Queue::assertPushed(SubmitGeneration::class, 1);
+    Queue::assertPushed(SubmitGenerationJob::class, 1);
     Http::assertSentCount(1);
 
     actingAs($user)
@@ -232,7 +232,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
 
 test('retry confirmation rejects reuse of the failed generation idempotency identity', function () {
     Http::preventStrayRequests();
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $original = Generation::factory()->for($user)->create([
         'status' => GenerationStatus::Failed,
@@ -259,7 +259,7 @@ test('retry confirmation rejects reuse of the failed generation idempotency iden
 
 test('retry confirmation enforces eligibility and ownership without creating provider work', function () {
     Http::preventStrayRequests();
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $owner = User::factory()->create();
     $ineligible = Generation::factory()->for($owner)->create([
         'status' => GenerationStatus::Processing,

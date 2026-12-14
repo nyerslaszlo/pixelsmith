@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Generations\ProcessPixelforgeWebhook;
+use App\Services\Generations\ProcessPixelforgeWebhook;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use JsonException;
@@ -37,7 +37,7 @@ class PixelforgeWebhookController extends Controller
         );
 
         if (! ctype_digit($timestamp)
-            || abs(now()->unix() - (int) $timestamp) > 300
+            || abs(now()->unix() - (int) $timestamp) > (int) config('pixelforge.webhook_tolerance_seconds')
             || ! hash_equals($expected, $provided)) {
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
         }
@@ -58,7 +58,7 @@ class PixelforgeWebhookController extends Controller
         }
 
         /** @var ProviderEvent $event */
-        $process->handle(
+        $process->process(
             $event,
             (int) $timestamp,
             $request->header('Pixelforge-Delivery-Attempt') === null

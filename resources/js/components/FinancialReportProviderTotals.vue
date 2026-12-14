@@ -54,7 +54,7 @@ defineProps<{
                     </dd>
                 </div>
                 <div class="flex justify-between gap-4">
-                    <dt class="text-muted">{{ $t('cost_usd') }}</dt>
+                    <dt class="text-muted">{{ $t('Provider Cost') }}</dt>
                     <dd class="tabular-nums">
                         {{ formatReportAmount(providerTotal.cost_usd) }}
                     </dd>
@@ -82,7 +82,7 @@ defineProps<{
                     </dd>
                 </div>
                 <div class="flex justify-between gap-4">
-                    <dt class="text-muted">{{ $t('cost_usd') }}</dt>
+                    <dt class="text-muted">{{ $t('Provider Cost') }}</dt>
                     <dd class="tabular-nums">
                         {{ formatReportAmount(providerDailyTotal.cost_usd) }}
                     </dd>

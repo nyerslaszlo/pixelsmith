@@ -9,6 +9,9 @@ use Illuminate\Validation\Validator;
 
 class FinancialReportRequest extends FormRequest
 {
+    /** Maximum inclusive UTC day range accepted by the report. */
+    private const int MAX_INCLUSIVE_UTC_DAYS = 92;
+
     protected function prepareForValidation(): void
     {
         if (! $this->has('end_date')) {
@@ -47,8 +50,10 @@ class FinancialReportRequest extends FormRequest
                 $startDate = CarbonImmutable::createFromFormat('!Y-m-d', $this->safe()->string('start_date')->toString());
                 $endDate = CarbonImmutable::createFromFormat('!Y-m-d', $this->safe()->string('end_date')->toString());
 
-                if ($startDate->diffInDays($endDate) > 91) {
-                    $validator->errors()->add('end_date', __('The selected date range cannot exceed 92 inclusive UTC days.'));
+                if ($startDate->diffInDays($endDate) >= self::MAX_INCLUSIVE_UTC_DAYS) {
+                    $validator->errors()->add('end_date', __('The selected date range cannot exceed :days inclusive UTC days.', [
+                        'days' => self::MAX_INCLUSIVE_UTC_DAYS,
+                    ]));
                 }
             },
         ];

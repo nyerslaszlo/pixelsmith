@@ -7,7 +7,7 @@ use App\Enums\GenerationSize;
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\ProviderEnvironment;
+use App\Services\Pixelforge\ProviderEnvironment;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 

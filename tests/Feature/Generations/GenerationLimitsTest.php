@@ -2,12 +2,12 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\SubmitGeneration;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\PixelforgeClient;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -24,7 +24,7 @@ test('a user is limited to ten submissions per minute with an actionable rejecti
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 10; $attempt++) {
@@ -41,7 +41,7 @@ test('a user is limited to ten submissions per minute with an actionable rejecti
 
     expect(Generation::query()->count())->toBe(10)
         ->and(BackgroundJob::query()->count())->toBe(10);
-    Queue::assertPushed(SubmitGeneration::class, 10);
+    Queue::assertPushed(SubmitGenerationJob::class, 10);
     Http::assertSentCount(1);
 });
 
@@ -54,7 +54,7 @@ test('the application is limited to thirty submissions per minute', function () 
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 30; $attempt++) {
@@ -69,14 +69,14 @@ test('the application is limited to thirty submissions per minute', function () 
         ]);
 
     expect(Generation::query()->count())->toBe(30);
-    Queue::assertPushed(SubmitGeneration::class, 30);
+    Queue::assertPushed(SubmitGenerationJob::class, 30);
 });
 
 test('a user cannot submit more than two active generations', function () {
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     for ($attempt = 0; $attempt < 2; $attempt++) {
@@ -91,7 +91,7 @@ test('a user cannot submit more than two active generations', function () {
         ]);
 
     expect(Generation::query()->count())->toBe(2);
-    Queue::assertPushed(SubmitGeneration::class, 2);
+    Queue::assertPushed(SubmitGenerationJob::class, 2);
 });
 
 test('a user is limited to fifty accepted generations per UTC day', function () {
@@ -102,7 +102,7 @@ test('a user is limited to fifty accepted generations per UTC day', function () 
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     Generation::factory()->for($user)->count(50)->create([
         'status' => GenerationStatus::Succeeded,
@@ -130,7 +130,7 @@ test('the application daily generation limit rejects new work safely', function 
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     Generation::factory()->count(3)->create([
         'status' => GenerationStatus::Succeeded,
@@ -174,19 +174,19 @@ test('only provider accepted work consumes the daily quota including accepted la
             'started_at' => '2026-11-04T14:03:13Z',
             'completed_at' => '2026-11-04T14:03:29Z',
         ], 202);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     $rejected = Generation::query()->sole();
-    (new SubmitGeneration($rejected->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
+    (new SubmitGenerationJob($rejected->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
     expect($rejected->refresh()->status)->toBe(GenerationStatus::Failed)
         ->and($rejected->accepted_at)->toBeNull();
 
     actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, pixelforgeSubmissionInput()))->assertRedirect();
     $acceptedFailure = Generation::query()->whereKeyNot($rejected->id)->sole();
-    (new SubmitGeneration($acceptedFailure->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
+    (new SubmitGenerationJob($acceptedFailure->backgroundJobs()->sole()->id))->handle(app(PixelforgeClient::class), app(MergeProviderGeneration::class));
 
     expect($acceptedFailure->refresh()->status)->toBe(GenerationStatus::Failed)
         ->and($acceptedFailure->accepted_at)->not->toBeNull();
@@ -199,7 +199,7 @@ test('only provider accepted work consumes the daily quota including accepted la
         ]);
 
     expect(Generation::query()->count())->toBe(2);
-    Queue::assertPushed(SubmitGeneration::class, 2);
+    Queue::assertPushed(SubmitGenerationJob::class, 2);
     Http::assertSentCount(3);
 });
 
@@ -212,7 +212,7 @@ test('a queued submission waits for global active-generation capacity without ca
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
         'https://pixelforge.promptedit.dev/v1/generations' => Http::response([], 202),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
 
     for ($attempt = 0; $attempt < 4; $attempt++) {
         $queuedUser = User::factory()->create();
@@ -223,7 +223,7 @@ test('a queued submission waits for global active-generation capacity without ca
 
     $generation = Generation::query()->latest('id')->firstOrFail();
     $backgroundJob = $generation->backgroundJobs()->sole();
-    (new SubmitGeneration($backgroundJob->id))->handle(
+    (new SubmitGenerationJob($backgroundJob->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );

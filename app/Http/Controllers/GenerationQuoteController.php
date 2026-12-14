@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Credits\CreditBalanceService;
 use App\Http\Requests\GenerationInputRequest;
 use App\Models\ApplicationSetting;
-use App\Pixelforge\PricingRepository;
-use App\Pricing\GenerationInput;
-use App\Pricing\GenerationPricingCalculator;
-use App\Pricing\PricingUnavailable;
-use App\Pricing\QuoteConfirmationRepository;
+use App\Services\Credits\CreditBalanceService;
+use App\Services\Pixelforge\PricingRepository;
+use App\Services\Pricing\GenerationInput;
+use App\Services\Pricing\GenerationPricingCalculator;
+use App\Services\Pricing\PricingUnavailable;
+use App\Services\Pricing\QuoteConfirmationRepository;
 use Illuminate\Http\JsonResponse;
 
 class GenerationQuoteController extends Controller

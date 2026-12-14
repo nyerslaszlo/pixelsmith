@@ -20,7 +20,7 @@ class UpdateMarkupRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'markup_percentage.decimal' => 'Use no more than two decimal places for the markup percentage.',
+            'markup_percentage.decimal' => __('Use no more than two decimal places for the markup percentage.'),
         ];
     }
 }

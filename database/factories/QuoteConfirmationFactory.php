@@ -4,7 +4,7 @@ namespace Database\Factories;
 
 use App\Models\QuoteConfirmation;
 use App\Models\User;
-use App\Pricing\GenerationInput;
+use App\Services\Pricing\GenerationInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;

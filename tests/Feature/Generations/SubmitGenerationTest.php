@@ -2,15 +2,15 @@
 
 use App\Enums\BackgroundJobStatus;
 use App\Enums\GenerationStatus;
-use App\Events\GenerationUpdated;
-use App\Generations\MergeProviderGeneration;
-use App\Jobs\ReconcileGeneration;
-use App\Jobs\SubmitGeneration;
+use App\Events\GenerationUpdatedEvent;
+use App\Jobs\ReconcileGenerationJob;
+use App\Jobs\SubmitGenerationJob;
 use App\Models\ApplicationSetting;
 use App\Models\BackgroundJob;
 use App\Models\Generation;
 use App\Models\User;
-use App\Pixelforge\PixelforgeClient;
+use App\Services\Generations\MergeProviderGeneration;
+use App\Services\Pixelforge\PixelforgeClient;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -44,11 +44,11 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     $input = confirmFundedPixelforgeQuote($user, submissionInput());
-    Event::fake([GenerationUpdated::class]);
+    Event::fake([GenerationUpdatedEvent::class]);
 
     actingAs($user)->post(route('generations.store'), $input)
         ->assertRedirect();
@@ -66,7 +66,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
         ->and($generation->maximum_provider_cost)->toBe('0.373875000')
         ->and($generation->maximum_user_charge)->toBe('0.467343750')
         ->and($generation->backgroundJobs)->toHaveCount(1);
-    Queue::assertPushed(SubmitGeneration::class, function (SubmitGeneration $job) use ($generation): bool {
+    Queue::assertPushed(SubmitGenerationJob::class, function (SubmitGenerationJob $job) use ($generation): bool {
         return $job->backgroundJobId === $generation->backgroundJobs->sole()->id;
     });
 
@@ -75,8 +75,8 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
 
     expect(Generation::query()->count())->toBe(1)
         ->and(BackgroundJob::query()->count())->toBe(1);
-    Queue::assertPushed(SubmitGeneration::class, 1);
-    Event::assertDispatchedTimes(GenerationUpdated::class, 1);
+    Queue::assertPushed(SubmitGenerationJob::class, 1);
+    Event::assertDispatchedTimes(GenerationUpdatedEvent::class, 1);
     Http::assertSentCount(1);
 });
 
@@ -103,13 +103,13 @@ test('the submission job sends stable provider identity and records acceptance s
             'completed_at' => null,
         ], 202),
     ]);
-    Queue::fake([SubmitGeneration::class, ReconcileGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class, ReconcileGenerationJob::class]);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
-    (new SubmitGeneration($backgroundJob->id))->handle(
+    (new SubmitGenerationJob($backgroundJob->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -156,7 +156,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
             'completed_at' => null,
         ], 202, ['Idempotent-Replayed' => 'true']),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
@@ -180,7 +180,7 @@ test('an older idempotent replay cannot regress a terminal generation recorded b
     ]);
     $backgroundJob = $generation->backgroundJobs()->sole();
 
-    (new SubmitGeneration($backgroundJob->id))->handle(
+    (new SubmitGenerationJob($backgroundJob->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -226,14 +226,14 @@ test('a terminal idempotent replay stores its result and exact charges', functio
             'completed_at' => '2026-11-04T14:03:29Z',
         ], 202, ['Idempotent-Replayed' => 'true']),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), confirmFundedPixelforgeQuote($user, submissionInput()));
     $generation = Generation::query()->sole();
     $backgroundJob = $generation->backgroundJobs()->sole();
-    (new SubmitGeneration($backgroundJob->id))->handle(
+    (new SubmitGenerationJob($backgroundJob->id))->handle(
         app(PixelforgeClient::class),
         app(MergeProviderGeneration::class),
     );
@@ -253,7 +253,7 @@ test('provider work remains undispatched until the outer transaction commits', f
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     $input = confirmFundedPixelforgeQuote($user, submissionInput());
@@ -262,14 +262,14 @@ test('provider work remains undispatched until the outer transaction commits', f
     Queue::assertNothingPushed();
     DB::commit();
 
-    Queue::assertPushed(SubmitGeneration::class, 1);
+    Queue::assertPushed(SubmitGenerationJob::class, 1);
 });
 
 test('a pricing failure does not create or dispatch an unquoted generation', function () {
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response([], 503),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $input = submissionInput();
 
@@ -288,7 +288,7 @@ test('submission requires the server issued quote confirmation', function () {
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
 
     actingAs($user)->post(route('generations.store'), submissionInput())
@@ -303,7 +303,7 @@ test('submission rejects expired mismatched and foreign quote confirmations', fu
     Http::fake([
         'https://pixelforge.promptedit.dev/v1/pricing' => Http::response(pixelforgePricingPayload()),
     ]);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $input = submissionInput();
     $quote = actingAs($user)->postJson(route('generations.quote'), $input)->assertOk();
@@ -333,7 +333,7 @@ test('submission snapshots the confirmed quote even when current pricing changes
     Http::fakeSequence('https://pixelforge.promptedit.dev/v1/pricing')
         ->push(pixelforgePricingPayload())
         ->push($changedPricing);
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     ApplicationSetting::current()->update(['markup_percentage' => '25']);
     $user = User::factory()->create();
     $input = confirmFundedPixelforgeQuote($user, submissionInput());
@@ -351,7 +351,7 @@ test('submission snapshots the confirmed quote even when current pricing changes
 });
 
 test('guests cannot submit generations', function () {
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
 
     $this->post(route('generations.store'), submissionInput())
         ->assertRedirect(route('login'));
@@ -361,7 +361,7 @@ test('guests cannot submit generations', function () {
 });
 
 test('submission requires a valid idempotency UUID', function (?string $uuid) {
-    Queue::fake([SubmitGeneration::class]);
+    Queue::fake([SubmitGenerationJob::class]);
     $user = User::factory()->create();
     $input = submissionInput();
 

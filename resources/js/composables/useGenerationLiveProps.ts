@@ -37,7 +37,7 @@ export function useGenerationLiveProps(options: GenerationLivePropsOptions) {
 
     useEcho<GenerationUpdatedPayload>(
         options.channel,
-        '\\App\\Events\\GenerationUpdated',
+        '\\App\\Events\\GenerationUpdatedEvent',
         (event) => {
             if (
                 options.generationUuid !== undefined &&
