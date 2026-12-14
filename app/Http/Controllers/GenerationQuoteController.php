@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Credits\CreditBalanceService;
 use App\Http\Requests\GenerationInputRequest;
 use App\Models\ApplicationSetting;
 use App\Pixelforge\PricingRepository;
@@ -18,6 +19,7 @@ class GenerationQuoteController extends Controller
         PricingRepository $pricing,
         GenerationPricingCalculator $calculator,
         QuoteConfirmationRepository $confirmations,
+        CreditBalanceService $creditBalances,
     ): JsonResponse {
         try {
             $schedule = $pricing->current();
@@ -36,10 +38,16 @@ class GenerationQuoteController extends Controller
             ApplicationSetting::current()->markup_percentage,
         );
         $confirmation = $confirmations->issue($request->user(), $input, $quote);
+        $balance = $creditBalances->forUser($request->user());
+        $requiredMaximum = (string) $quote->maximum->userCharge->getAmount();
 
         return response()->json([
             ...$quote->toArray(),
             'quote_token' => $confirmation->token,
+            'available_credits' => $balance->available,
+            'reserved_credits' => $balance->reserved,
+            'required_maximum_credits' => $requiredMaximum,
+            'affordable' => $creditBalances->affords($balance, $requiredMaximum),
         ]);
     }
 }

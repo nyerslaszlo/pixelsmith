@@ -62,6 +62,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, BackgroundJob> $backgroundJobs
  * @property-read BackgroundJob|null $latestBackgroundJob
  * @property-read Collection<int, WebhookEvent> $webhookEvents
+ * @property-read CreditReservation|null $creditReservation
  */
 #[Fillable([
     'uuid', 'user_id', 'retry_of_generation_id', 'submission_uuid', 'provider_id',
@@ -134,6 +135,12 @@ class Generation extends Model
     public function backgroundJobs(): HasMany
     {
         return $this->hasMany(BackgroundJob::class);
+    }
+
+    /** @return HasOne<CreditReservation, $this> */
+    public function creditReservation(): HasOne
+    {
+        return $this->hasOne(CreditReservation::class);
     }
 
     /** @return HasMany<WebhookEvent, $this> */

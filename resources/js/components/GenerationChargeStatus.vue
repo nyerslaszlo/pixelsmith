@@ -20,6 +20,23 @@ defineProps<{
                 ${{ displayDecimal(generation.actual_user_charge) }}
             </p>
         </div>
+        <div v-else-if="generation.reservation?.state === 'active'">
+            <p class="text-xs font-medium text-muted">
+                {{ $t('Reserved maximum') }}
+            </p>
+            <p
+                class="mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
+            >
+                ${{ displayDecimal(generation.reservation.maximum_amount) }}
+            </p>
+            <p class="mt-1 max-w-xs text-xs leading-5 text-muted">
+                {{
+                    $t(
+                        'Held until the final result; unused credits are released.',
+                    )
+                }}
+            </p>
+        </div>
         <div v-else class="max-w-xs">
             <GenerationStateSummary :generation="generation" />
         </div>

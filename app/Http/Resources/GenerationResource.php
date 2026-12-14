@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * @phpstan-type WebhookDiagnosticArray array{id: int, provider_event_id: string, type: string, processing_state: string, processing_error: string|null, delivery_attempt: int|null, signature_timestamp: string, received_at: string, processed_at: string|null}
  * @phpstan-type JobDiagnosticArray array{type: string, status: string, queue_uuid: string|null, attempts: int, progress: string|null, failure_code: string|null, failure_message: string|null, queued_at: string, available_at: string|null, started_at: string|null, last_attempt_at: string|null, finished_at: string|null, failed_at: string|null}
  * @phpstan-type DiagnosticsArray array{owner: array{name: string, email: string}, provider_id: string|null, provider_error_code: string|null, actual_provider_cost: string|null, webhook_events: array<int, WebhookDiagnosticArray>, unmatched_webhook_events: array<int, WebhookDiagnosticArray>, jobs: array<int, JobDiagnosticArray>}
- * @phpstan-type GenerationArray array{uuid: string, prompt: string, size: string, quality: string, reference_images: list<string>, status: string, stalled: bool, failure: array{type: string}|null, can_retry: bool, diagnostics: DiagnosticsArray|\Illuminate\Http\Resources\MissingValue, quote: array{rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, markup_percentage: string, estimates: array{minimum: EstimateArray, nominal: EstimateArray, maximum: EstimateArray}}, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens?: int}|null, actual_user_charge: string|null, image_url: string|null, image_url_expires_at: string|null, provider_created_at: string|null, provider_started_at: string|null, provider_completed_at: string|null, accepted_at: string|null, completed_at: string|null, created_at: string, retry_of_uuid: string|null, job: array{type: string, status: string, queued_at: string, available_at: string|null, started_at: string|null, finished_at: string|null}|null}
+ * @phpstan-type GenerationArray array{uuid: string, prompt: string, size: string, quality: string, reference_images: list<string>, status: string, stalled: bool, failure: array{type: string}|null, can_retry: bool, diagnostics: DiagnosticsArray|\Illuminate\Http\Resources\MissingValue, quote: array{rates: array{input_text_tokens: string, input_image_tokens: string, output_tokens: string, reasoning_tokens: string}, markup_percentage: string, estimates: array{minimum: EstimateArray, nominal: EstimateArray, maximum: EstimateArray}}, usage: array{input_text_tokens: int, input_image_tokens: int, output_tokens: int, reasoning_tokens: int, total_tokens?: int}|null, actual_user_charge: string|null, reservation: array{state: string, maximum_amount: string, actual_amount: string|null, reserved_at: string, settled_at: string|null, released_at: string|null}|null, image_url: string|null, image_url_expires_at: string|null, provider_created_at: string|null, provider_started_at: string|null, provider_completed_at: string|null, accepted_at: string|null, completed_at: string|null, created_at: string, retry_of_uuid: string|null, job: array{type: string, status: string, queued_at: string, available_at: string|null, started_at: string|null, finished_at: string|null}|null}
  */
 class GenerationResource extends JsonResource
 {
@@ -54,6 +54,14 @@ class GenerationResource extends JsonResource
             ],
             'usage' => $this->usage,
             'actual_user_charge' => $this->actual_user_charge,
+            'reservation' => $this->creditReservation === null ? null : [
+                'state' => $this->creditReservation->state->value,
+                'maximum_amount' => $this->creditReservation->maximum_amount,
+                'actual_amount' => $this->creditReservation->actual_amount,
+                'reserved_at' => $this->creditReservation->reserved_at->toJSON(),
+                'settled_at' => $this->creditReservation->settled_at?->toJSON(),
+                'released_at' => $this->creditReservation->released_at?->toJSON(),
+            ],
             'image_url' => $this->image_url,
             'image_url_expires_at' => $this->image_url_expires_at?->toJSON(),
             'provider_created_at' => $this->provider_created_at?->toJSON(),

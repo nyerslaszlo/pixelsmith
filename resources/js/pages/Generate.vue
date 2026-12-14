@@ -124,6 +124,7 @@ function submitGeneration(): void {
         quoteProcessing.value ||
         hasQuoteErrors.value ||
         pricingUnavailable.value ||
+        !quote.value.affordable ||
         submitting.value
     ) {
         return;
@@ -189,6 +190,11 @@ async function requestQuote(): Promise<void> {
         pricingUnavailable.value =
             Object.keys(quoteRequest.errors).length === 0;
     }
+}
+
+function recoverCredits(): void {
+    submissionErrors.value = {};
+    void requestQuote();
 }
 
 let quoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -273,7 +279,11 @@ onUnmounted(() => {
             "
         />
 
-        <CreditBalancePanel :balance="creditBalance" :pack="creditPack" />
+        <CreditBalancePanel
+            :balance="creditBalance"
+            :pack="creditPack"
+            @purchased="recoverCredits"
+        />
 
         <div
             class="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-10"
@@ -493,6 +503,48 @@ onUnmounted(() => {
                                 <template v-else>—</template>
                             </dd>
                         </div>
+                        <template v-if="quote">
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Available credits') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{ displayCharge(quote.available_credits) }}
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Already reserved') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{ displayCharge(quote.reserved_credits) }}
+                                </dd>
+                            </div>
+                            <div
+                                class="flex items-center justify-between gap-4"
+                            >
+                                <dt class="text-muted">
+                                    {{ $t('Required maximum') }}
+                                </dt>
+                                <dd
+                                    class="font-medium text-highlighted tabular-nums"
+                                >
+                                    {{
+                                        displayCharge(
+                                            quote.required_maximum_credits,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                        </template>
                         <div class="flex items-center justify-between gap-4">
                             <dt class="text-muted">
                                 {{ $t('Estimated tokens') }}
@@ -525,6 +577,27 @@ onUnmounted(() => {
                             )
                         }}
                     </p>
+
+                    <UAlert
+                        v-if="quote && !quote.affordable"
+                        color="warning"
+                        variant="soft"
+                        icon="i-lucide-wallet-cards"
+                        :title="$t('Not enough available credits')"
+                        :description="
+                            $t(
+                                'This request reserves its maximum estimate of :required, but only :available is available. Buy credits or adjust the request, then obtain a fresh quote.',
+                                {
+                                    required: displayCharge(
+                                        quote.required_maximum_credits,
+                                    ),
+                                    available: displayCharge(
+                                        quote.available_credits,
+                                    ),
+                                },
+                            )
+                        "
+                    />
 
                     <UAlert
                         v-if="pricingUnavailable"
@@ -578,6 +651,7 @@ onUnmounted(() => {
                             quoteProcessing ||
                             hasQuoteErrors ||
                             pricingUnavailable ||
+                            (quote && !quote.affordable) ||
                             submitting
                         "
                         :loading="submitting"

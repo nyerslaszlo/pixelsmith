@@ -13,6 +13,10 @@ export type QuoteEstimate = {
 
 export type GenerationQuote = {
     quote_token: string;
+    available_credits: string;
+    reserved_credits: string;
+    required_maximum_credits: string;
+    affordable: boolean;
     currency: 'usd';
     markup_percentage: string;
     rates: {

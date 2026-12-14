@@ -20,7 +20,7 @@ class GenerationController extends Controller
     {
         $generations = Generation::query()
             ->whereBelongsTo($request->user())
-            ->with(['latestBackgroundJob', 'retryOf'])
+            ->with(['latestBackgroundJob', 'retryOf', 'creditReservation'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(15)
@@ -34,7 +34,7 @@ class GenerationController extends Controller
     public function show(Request $request, Generation $generation): Response
     {
         abort_unless($request->user()->can('view', $generation), 404);
-        $generation->load(['latestBackgroundJob', 'retryOf']);
+        $generation->load(['latestBackgroundJob', 'retryOf', 'creditReservation']);
 
         if ($request->user()->can('viewDiagnostics', $generation)) {
             $generation->load([

@@ -34,6 +34,10 @@ test('a quote returns documented exact estimates with pricing and markup snapsho
         ->assertOk();
     $quote->assertExactJson([
         'quote_token' => $quote->json('quote_token'),
+        'available_credits' => '0.000000000',
+        'reserved_credits' => '0.000000000',
+        'required_maximum_credits' => '0.467343750',
+        'affordable' => false,
         'currency' => 'usd',
         'markup_percentage' => '25.00',
         'rates' => [
