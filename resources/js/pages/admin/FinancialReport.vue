@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import FinancialReportController from '@/actions/App/Http/Controllers/Admin/FinancialReportController';
 import { index } from '@/routes/admin/financial-report';
 
@@ -114,12 +114,23 @@ const tokenLabels: Record<keyof TokenTotals, string> = {
 };
 
 const userItems = computed(() => [
-    { label: trans('All users'), value: '' },
+    { label: trans('All users'), value: 'all' },
     ...props.users.map((user) => ({
         label: `${user.name} · ${user.email}`,
         value: String(user.id),
     })),
 ]);
+
+const selectedUserId = ref(
+    props.filters.user_id === null ? 'all' : String(props.filters.user_id),
+);
+
+watch(
+    () => props.filters.user_id,
+    (userId) => {
+        selectedUserId.value = userId === null ? 'all' : String(userId);
+    },
+);
 
 const selectedUserName = computed(() => {
     if (props.filters.user_id === null) {
@@ -260,19 +271,16 @@ function statusLabel(status: ReconciliationStatus): string {
                         required
                     />
                 </UFormField>
-                <UFormField
-                    name="user_id"
-                    :label="$t('User')"
-                    :error="errors.user_id"
-                >
-                    <USelect
+                <UFormField :label="$t('User')" :error="errors.user_id">
+                    <input
+                        type="hidden"
                         name="user_id"
+                        :value="selectedUserId"
+                        :disabled="selectedUserId === 'all'"
+                    />
+                    <USelect
+                        v-model="selectedUserId"
                         :items="userItems"
-                        :default-value="
-                            filters.user_id === null
-                                ? ''
-                                : String(filters.user_id)
-                        "
                         class="w-full"
                     />
                 </UFormField>
