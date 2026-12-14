@@ -34,6 +34,15 @@ class PixelforgeClient
             ->get('/generations/'.rawurlencode($providerId)));
     }
 
+    public function usage(string $startDate, string $endDate): Response
+    {
+        return $this->send(fn (PendingRequest $request): Response => $request
+            ->get('/usage', [
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+            ]));
+    }
+
     /** @param Closure(PendingRequest): Response $operation */
     private function send(Closure $operation): Response
     {
