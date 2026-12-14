@@ -3,7 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
-import { displayDecimal, formatDate } from '@/lib/format';
+import { displayUserAmount, formatDate } from '@/lib/format';
 import { generationCharge } from '@/composables/useGenerationCharge';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { dashboard } from '@/routes';
@@ -158,7 +158,7 @@ defineOptions({
                             </p>
                             <p class="history-amount">
                                 ${{
-                                    displayDecimal(
+                                    displayUserAmount(
                                         generationCharge(generation).amount,
                                     )
                                 }}

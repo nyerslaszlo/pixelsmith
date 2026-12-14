@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
 import { generationCharge } from '@/composables/useGenerationCharge';
-import { displayDecimal, formatDate } from '@/lib/format';
+import { displayUserAmount, formatDate } from '@/lib/format';
 import type { Generation } from '@/types';
 import { computed } from 'vue';
 
@@ -21,7 +21,7 @@ const charge = computed(() => generationCharge(props.generation));
             <p
                 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
             >
-                ${{ displayDecimal(charge.amount) }}
+                ${{ displayUserAmount(charge.amount) }}
             </p>
         </div>
         <div v-else-if="charge.kind === 'reservation'">
@@ -31,7 +31,7 @@ const charge = computed(() => generationCharge(props.generation));
             <p
                 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
             >
-                ${{ displayDecimal(charge.amount) }}
+                ${{ displayUserAmount(charge.amount) }}
             </p>
             <p class="mt-1 max-w-xs text-xs leading-5 text-muted">
                 {{

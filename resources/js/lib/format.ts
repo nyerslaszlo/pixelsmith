@@ -4,6 +4,14 @@ export function displayDecimal(amount: string): string {
         : amount;
 }
 
+export function displayUserAmount(amount: string): string {
+    return Number(amount).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+        useGrouping: false,
+    });
+}
+
 export function formatDate(value: string | null): string {
     if (!value) return '—';
 

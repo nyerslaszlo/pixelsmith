@@ -3,7 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
-import { displayDecimal, formatDate } from '@/lib/format';
+import { displayUserAmount, formatDate } from '@/lib/format';
 import { generationCharge } from '@/composables/useGenerationCharge';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { create, index, show } from '@/routes/generations';
@@ -153,7 +153,7 @@ defineOptions({
                                         'actual'
                                     "
                                     >${{
-                                        displayDecimal(
+                                        displayUserAmount(
                                             generationCharge(generation).amount,
                                         )
                                     }}</template
@@ -164,20 +164,20 @@ defineOptions({
                                         'reservation'
                                     "
                                     >${{
-                                        displayDecimal(
+                                        displayUserAmount(
                                             generationCharge(generation).amount,
                                         )
                                     }}</template
                                 >
                                 <template v-else
                                     >${{
-                                        displayDecimal(
+                                        displayUserAmount(
                                             generation.quote.estimates.minimum
                                                 .user_charge,
                                         )
                                     }}
                                     – ${{
-                                        displayDecimal(
+                                        displayUserAmount(
                                             generation.quote.estimates.maximum
                                                 .user_charge,
                                         )

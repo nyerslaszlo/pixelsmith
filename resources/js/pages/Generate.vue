@@ -4,7 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
 import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
-import { displayDecimal } from '@/lib/format';
+import { displayUserAmount } from '@/lib/format';
 import { create, store } from '@/routes/generations';
 import { store as retryStore } from '@/routes/generations/retry';
 import type {
@@ -55,6 +55,7 @@ const quoteRequest = useHttp<QuoteForm, GenerationQuote>({
 });
 const quote = ref<GenerationQuote | null>(null);
 const quoteRefreshing = ref(false);
+const quoteAwaitingRefresh = ref(false);
 const pricingUnavailable = ref(false);
 const submitting = ref(false);
 const submissionUuid = ref(crypto.randomUUID());
@@ -115,12 +116,13 @@ const tokenRange = computed(() => {
 });
 
 function displayCharge(amount: string): string {
-    return `$${displayDecimal(amount)}`;
+    return `$${displayUserAmount(amount)}`;
 }
 
 function submitGeneration(): void {
     if (
         !quote.value ||
+        quoteAwaitingRefresh.value ||
         quoteProcessing.value ||
         hasQuoteErrors.value ||
         pricingUnavailable.value ||
@@ -158,12 +160,14 @@ function submitGeneration(): void {
 
 async function requestQuote(): Promise<void> {
     const requestId = ++latestRequest;
+    quoteAwaitingRefresh.value = true;
     quoteRefreshing.value = true;
     pricingUnavailable.value = false;
     quoteRequest.clearErrors();
 
     if (quoteRequest.prompt.trim() === '') {
         quote.value = null;
+        quoteAwaitingRefresh.value = false;
         quoteRefreshing.value = false;
 
         return;
@@ -177,6 +181,7 @@ async function requestQuote(): Promise<void> {
                 quote.value = response;
             }
 
+            quoteAwaitingRefresh.value = false;
             quoteRefreshing.value = false;
             pricingUnavailable.value =
                 !response && Object.keys(quoteRequest.errors).length === 0;
@@ -186,6 +191,7 @@ async function requestQuote(): Promise<void> {
             return;
         }
 
+        quoteAwaitingRefresh.value = false;
         quoteRefreshing.value = false;
         pricingUnavailable.value =
             Object.keys(quoteRequest.errors).length === 0;
@@ -217,9 +223,16 @@ watch(
         quoteRequest.quality,
         quoteRequest.reference_images,
     ],
-    () => {
+    (values, previousValues) => {
+        const promptOnlyChanged =
+            values[0] !== previousValues?.[0] &&
+            values[1] === previousValues?.[1] &&
+            values[2] === previousValues?.[2] &&
+            values[3] === previousValues?.[3];
+
         latestRequest++;
-        quoteRefreshing.value = true;
+        quoteAwaitingRefresh.value = true;
+        quoteRefreshing.value = !promptOnlyChanged;
         pricingUnavailable.value = false;
         submissionErrors.value = {};
         submissionUuid.value = crypto.randomUUID();
@@ -648,6 +661,7 @@ onUnmounted(() => {
                     <UButton
                         :disabled="
                             !quote ||
+                            quoteAwaitingRefresh ||
                             quoteProcessing ||
                             hasQuoteErrors ||
                             pricingUnavailable ||
