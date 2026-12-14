@@ -453,7 +453,8 @@ watch(
                             v-else-if="quote"
                             class="text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
                         >
-                            ~ {{
+                            ~
+                            {{
                                 displayCharge(
                                     quote.estimates.nominal.user_charge,
                                 )
