@@ -196,6 +196,72 @@ test('the report calculates worked multi-user multi-day totals and reconciles ex
         );
 });
 
+test('current-key reconciliation excludes rotated key other environment and legacy records without discarding local totals', function () {
+    config()->set('pixelforge.api_key', 'usage-test-key');
+    $admin = User::factory()->admin()->create();
+    $owner = User::factory()->create();
+    createFinancialReportGeneration($owner, '2026-11-01T12:00:00Z', '0.100000000', '0.050000000');
+    createFinancialReportGeneration($owner, '2026-11-01T12:01:00Z', '0.200000000', '0.100000000')
+        ->update(['provider_fingerprint' => hash('sha256', "https://pixelforge.promptedit.dev/v1\nrotated-usage-key")]);
+    createFinancialReportGeneration($owner, '2026-11-01T12:02:00Z', '0.300000000', '0.150000000')
+        ->update(['provider_fingerprint' => hash('sha256', "https://other.pixelforge.test/v1\nusage-test-key")]);
+    createFinancialReportGeneration($owner, '2026-11-01T12:03:00Z', '0.400000000', '0.200000000')
+        ->update(['provider_fingerprint' => null]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/usage*' => Http::response(financialUsagePayload(
+            '2026-11-01',
+            '2026-11-01',
+            [[
+                'date' => '2026-11-01',
+                'generations' => 1,
+                'input_text_tokens' => 10,
+                'input_image_tokens' => 20,
+                'output_tokens' => 30,
+                'reasoning_tokens' => 40,
+                'cost_usd' => '0.050000000',
+            ]],
+            [
+                'generations' => 1,
+                'input_text_tokens' => 10,
+                'input_image_tokens' => 20,
+                'output_tokens' => 30,
+                'reasoning_tokens' => 40,
+                'cost_usd' => '0.050000000',
+            ],
+        )),
+    ]);
+
+    actingAs($admin)
+        ->get(route('admin.financial-report.index', [
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-01',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('attribution.fingerprint', hash('sha256', "https://pixelforge.promptedit.dev/v1\nusage-test-key"))
+            ->where('attribution.included_generation_count', 1)
+            ->where('attribution.excluded_generation_count', 3)
+            ->where('attribution.different_fingerprint_count', 2)
+            ->where('attribution.legacy_generation_count', 1)
+            ->where('totals.generation_count', 4)
+            ->where('totals.credit_spend', '1.000000000')
+            ->where('totals.provider_cost', '0.500000000')
+            ->where('daily.0.generation_count', 1)
+            ->where('daily.0.credit_spend', '0.100000000')
+            ->where('daily.0.provider_cost', '0.050000000')
+            ->where('daily.0.discrepancy_count', 3)
+            ->where('daily.0.reconciliation.status', 'match')
+            ->where('reconciliation.local.generation_count', 1)
+            ->where('reconciliation.local.credit_spend', '0.100000000')
+            ->where('reconciliation.status', 'match')
+            ->count('discrepancies', 3)
+            ->where('discrepancies.0.type', 'provider_fingerprint_mismatch')
+            ->where('discrepancies.1.type', 'provider_fingerprint_mismatch')
+            ->where('discrepancies.2.type', 'missing_provider_fingerprint')
+        );
+});
+
 test('user filtering limits per-user figures without filtering daily provider reconciliation', function () {
     config()->set('pixelforge.api_key', 'usage-test-key');
     $admin = User::factory()->admin()->create();
@@ -386,6 +452,52 @@ test('completion discrepancies are explicit and historical Generations remain in
             ->where('discrepancies.4.date', null)
         );
 });
+
+test('completion timestamp differences only conflict across UTC billing days', function (string $localCompletedAt, int $discrepancyCount) {
+    config()->set('pixelforge.api_key', 'usage-test-key');
+    $admin = User::factory()->admin()->create();
+    createFinancialReportGeneration($admin, '2026-11-01T23:59:59Z', '0.100000000', '0.050000000')
+        ->update(['completed_at' => $localCompletedAt]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://pixelforge.promptedit.dev/v1/usage*' => Http::response(financialUsagePayload(
+            '2026-11-01',
+            '2026-11-01',
+            [[
+                'date' => '2026-11-01',
+                'generations' => 1,
+                'input_text_tokens' => 10,
+                'input_image_tokens' => 20,
+                'output_tokens' => 30,
+                'reasoning_tokens' => 40,
+                'cost_usd' => '0.050000000',
+            ]],
+            [
+                'generations' => 1,
+                'input_text_tokens' => 10,
+                'input_image_tokens' => 20,
+                'output_tokens' => 30,
+                'reasoning_tokens' => 40,
+                'cost_usd' => '0.050000000',
+            ],
+        )),
+    ]);
+
+    actingAs($admin)
+        ->get(route('admin.financial-report.index', [
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-01',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('daily.0.discrepancy_count', $discrepancyCount)
+            ->count('discrepancies', $discrepancyCount)
+            ->where('reconciliation.status', 'match')
+        );
+})->with([
+    'ordinary same-day processing delay' => ['2026-11-01T23:59:58Z', 0],
+    'different UTC billing day' => ['2026-11-02T00:00:00Z', 1],
+]);
 
 test('daily and selected-range mismatches retain exact signed differences', function () {
     config()->set('pixelforge.api_key', 'usage-test-key');

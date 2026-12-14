@@ -29,10 +29,20 @@ test('PostgreSQL enforces one purchase for each user identity', function () {
         ->toThrow(QueryException::class, 'credit_entries_user_id_idempotency_uuid_unique');
 });
 
-test('PostgreSQL enforces one settled charge for each generation', function () {
+test('PostgreSQL records an immutable charge and positive reversal for the same generation', function () {
     $generation = Generation::factory()->create();
     CreditEntry::factory()->charge($generation)->create();
 
-    expect(fn () => CreditEntry::factory()->charge($generation, '-0.020000000')->create())
-        ->toThrow(QueryException::class, 'credit_entries_one_charge_per_generation');
+    CreditEntry::factory()->chargeReversal($generation)->create();
+
+    $this->assertDatabaseHas('credit_entries', [
+        'generation_id' => $generation->id,
+        'kind' => 'charge',
+        'amount' => '-0.010000000',
+    ]);
+    $this->assertDatabaseHas('credit_entries', [
+        'generation_id' => $generation->id,
+        'kind' => 'charge_reversal',
+        'amount' => '0.010000000',
+    ]);
 });

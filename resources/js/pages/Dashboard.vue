@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import GenerationStatusBadges from '@/components/GenerationStatusBadges.vue';
 import { displayDecimal, formatDate } from '@/lib/format';
+import { generationCharge } from '@/composables/useGenerationCharge';
 import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
 import { dashboard } from '@/routes';
 import { create, index, show } from '@/routes/generations';
@@ -151,10 +152,11 @@ defineOptions({
                         <div>
                             <p class="history-charge-label">
                                 {{
-                                    generation.actual_user_charge !== null
+                                    generationCharge(generation).kind ===
+                                    'actual'
                                         ? $t('Actual charge')
-                                        : generation.reservation?.state ===
-                                            'active'
+                                        : generationCharge(generation).kind ===
+                                            'reservation'
                                           ? $t('Reserved maximum')
                                           : $t('Nominal estimate')
                                 }}
@@ -162,22 +164,17 @@ defineOptions({
                             <p class="history-amount">
                                 ${{
                                     displayDecimal(
-                                        generation.actual_user_charge ??
-                                            (generation.reservation?.state ===
-                                            'active'
-                                                ? generation.reservation
-                                                      .maximum_amount
-                                                : generation.quote.estimates
-                                                      .nominal.user_charge),
+                                        generationCharge(generation).amount,
                                     )
                                 }}
                             </p>
                             <p class="history-note">
                                 {{
-                                    generation.actual_user_charge !== null
+                                    generationCharge(generation).kind ===
+                                    'actual'
                                         ? $t('Based on actual token usage.')
-                                        : generation.reservation?.state ===
-                                            'active'
+                                        : generationCharge(generation).kind ===
+                                            'reservation'
                                           ? $t(
                                                 'Held until the final result; unused credits are released.',
                                             )

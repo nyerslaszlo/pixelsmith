@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $retry_of_generation_id
  * @property string $submission_uuid
  * @property string|null $provider_id
+ * @property string|null $provider_fingerprint
  * @property string $prompt
  * @property GenerationSize $size
  * @property GenerationQuality $quality
@@ -65,7 +66,7 @@ use Illuminate\Support\Carbon;
  * @property-read CreditReservation|null $creditReservation
  */
 #[Fillable([
-    'uuid', 'user_id', 'retry_of_generation_id', 'submission_uuid', 'provider_id',
+    'uuid', 'user_id', 'retry_of_generation_id', 'submission_uuid', 'provider_id', 'provider_fingerprint',
     'prompt', 'size', 'quality', 'reference_images', 'status', 'stalled',
     'quote_rates', 'locked_rates', 'markup_percentage', 'minimum_tokens',
     'nominal_tokens', 'maximum_tokens', 'minimum_provider_cost',

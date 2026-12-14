@@ -1,33 +1,37 @@
 <script setup lang="ts">
 import GenerationStateSummary from '@/components/GenerationStateSummary.vue';
+import { generationCharge } from '@/composables/useGenerationCharge';
 import { displayDecimal, formatDate } from '@/lib/format';
 import type { Generation } from '@/types';
+import { computed } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     generation: Generation;
 }>();
+
+const charge = computed(() => generationCharge(props.generation));
 </script>
 
 <template>
     <div class="grid gap-1 text-left lg:text-right">
-        <div v-if="generation.actual_user_charge !== null">
+        <div v-if="charge.kind === 'actual'">
             <p class="text-xs font-medium text-muted">
                 {{ $t('Actual charge') }}
             </p>
             <p
                 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
             >
-                ${{ displayDecimal(generation.actual_user_charge) }}
+                ${{ displayDecimal(charge.amount) }}
             </p>
         </div>
-        <div v-else-if="generation.reservation?.state === 'active'">
+        <div v-else-if="charge.kind === 'reservation'">
             <p class="text-xs font-medium text-muted">
                 {{ $t('Reserved maximum') }}
             </p>
             <p
                 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
             >
-                ${{ displayDecimal(generation.reservation.maximum_amount) }}
+                ${{ displayDecimal(charge.amount) }}
             </p>
             <p class="mt-1 max-w-xs text-xs leading-5 text-muted">
                 {{

@@ -82,36 +82,15 @@ class CreditBalanceService
 
     public function settle(Generation $generation, string $actualAmount): void
     {
-        $actualAmount = $this->normalize($actualAmount);
-        User::query()->whereKey($generation->user_id)->lockForUpdate()->firstOrFail();
-        $reservation = CreditReservation::query()
-            ->whereBelongsTo($generation)
-            ->lockForUpdate()
-            ->first();
-
-        if (! $reservation instanceof CreditReservation || $reservation->state !== CreditReservationState::Active) {
-            return;
-        }
-
-        if (BigDecimal::of($actualAmount)->isPositive()) {
-            CreditEntry::query()->create([
-                'user_id' => $generation->user_id,
-                'generation_id' => $generation->id,
-                'kind' => CreditEntryKind::Charge,
-                'amount' => '-'.$actualAmount,
-                'idempotency_uuid' => null,
-            ]);
-        }
-
-        $reservation->update([
-            'actual_amount' => $actualAmount,
-            'state' => CreditReservationState::Settled,
-            'settled_at' => now(),
-            'released_at' => now(),
-        ]);
+        $this->reconcileTerminalTarget($generation, $this->normalize($actualAmount), CreditReservationState::Settled);
     }
 
     public function release(Generation $generation): void
+    {
+        $this->reconcileTerminalTarget($generation, '0.000000000', CreditReservationState::Released);
+    }
+
+    private function reconcileTerminalTarget(Generation $generation, string $targetAmount, CreditReservationState $targetState): void
     {
         User::query()->whereKey($generation->user_id)->lockForUpdate()->firstOrFail();
         $reservation = CreditReservation::query()
@@ -119,15 +98,60 @@ class CreditBalanceService
             ->lockForUpdate()
             ->first();
 
-        if (! $reservation instanceof CreditReservation || $reservation->state !== CreditReservationState::Active) {
+        if (! $reservation instanceof CreditReservation) {
             return;
         }
 
-        $reservation->update([
-            'actual_amount' => '0.000000000',
-            'state' => CreditReservationState::Released,
-            'released_at' => now(),
-        ]);
+        $currentAmount = $this->chargedAmount($generation);
+        $difference = BigDecimal::of($targetAmount)->minus($currentAmount);
+
+        if ($difference->isPositive()) {
+            CreditEntry::query()->create([
+                'user_id' => $generation->user_id,
+                'generation_id' => $generation->id,
+                'kind' => CreditEntryKind::Charge,
+                'amount' => '-'.$this->normalize((string) $difference),
+                'idempotency_uuid' => null,
+            ]);
+        } elseif ($difference->isNegative()) {
+            CreditEntry::query()->create([
+                'user_id' => $generation->user_id,
+                'generation_id' => $generation->id,
+                'kind' => CreditEntryKind::ChargeReversal,
+                'amount' => $this->normalize((string) $difference->negated()),
+                'idempotency_uuid' => null,
+            ]);
+        }
+
+        if ($difference->isZero()
+            && $reservation->state === $targetState
+            && $reservation->actual_amount === $targetAmount) {
+            return;
+        }
+
+        $reservation->update($targetState === CreditReservationState::Settled
+            ? [
+                'actual_amount' => $targetAmount,
+                'state' => CreditReservationState::Settled,
+                'settled_at' => now(),
+                'released_at' => now(),
+            ]
+            : [
+                'actual_amount' => '0.000000000',
+                'state' => CreditReservationState::Released,
+                'settled_at' => null,
+                'released_at' => now(),
+            ]);
+    }
+
+    private function chargedAmount(Generation $generation): string
+    {
+        $amount = CreditEntry::query()
+            ->whereBelongsTo($generation)
+            ->whereIn('kind', [CreditEntryKind::Charge, CreditEntryKind::ChargeReversal])
+            ->sum('amount');
+
+        return $this->normalize((string) BigDecimal::of((string) $amount)->negated());
     }
 
     public function affords(CreditBalance $balance, string $requiredMaximum): bool
@@ -141,7 +165,7 @@ class CreditBalanceService
         $totals = CreditEntry::query()
             ->whereBelongsTo($user)
             ->selectRaw("COALESCE(SUM(amount) FILTER (WHERE kind = ?), '0.000000000') AS purchased", [CreditEntryKind::Purchase->value])
-            ->selectRaw("COALESCE(-SUM(amount) FILTER (WHERE kind = ?), '0.000000000') AS charged", [CreditEntryKind::Charge->value])
+            ->selectRaw("COALESCE(-SUM(amount) FILTER (WHERE kind IN (?, ?)), '0.000000000') AS charged", [CreditEntryKind::Charge->value, CreditEntryKind::ChargeReversal->value])
             ->firstOrFail();
 
         /** @var string $purchased */
