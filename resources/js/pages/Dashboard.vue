@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Head, setLayoutProps } from '@inertiajs/vue3';
 import { useGenerationPolling } from '@/composables/useGenerationPolling';
 import { useGenerationRetry } from '@/composables/useGenerationRetry';
@@ -60,6 +60,11 @@ setLayoutProps({
 });
 
 onMounted(() => clearRetryTarget());
+
+watch(
+    () => props.creditBalance,
+    (creditBalance) => setLayoutProps({ creditBalance }),
+);
 </script>
 
 <template>
