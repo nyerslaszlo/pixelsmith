@@ -1,5 +1,6 @@
 import { trans } from 'laravel-vue-i18n';
 import { dashboard } from '@/routes';
+import { index as financialReport } from '@/routes/admin/financial-report';
 import { edit as editPricing } from '@/routes/admin/pricing';
 import { create, index } from '@/routes/generations';
 
@@ -33,6 +34,12 @@ export function mainNavigation(isAdmin: boolean): AppNavigationItem[] {
         },
         ...(isAdmin
             ? [
+                  {
+                      key: 'financial-report',
+                      label: trans('Financial report'),
+                      to: financialReport().url,
+                      icon: 'i-lucide-chart-no-axes-combined',
+                  },
                   {
                       key: 'pricing',
                       label: trans('Pricing settings'),

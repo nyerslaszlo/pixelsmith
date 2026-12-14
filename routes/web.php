@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\FinancialReportController;
 use App\Credits\CreditBalanceService;
 use App\Http\Controllers\Admin\PricingController;
 use App\Http\Controllers\CreditPurchaseController;
@@ -47,6 +48,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'can:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('financial-report', [FinancialReportController::class, 'index'])->name('financial-report.index');
     Route::get('pricing', [PricingController::class, 'edit'])->name('pricing.edit');
     Route::patch('pricing', [PricingController::class, 'update'])->name('pricing.update');
 });
