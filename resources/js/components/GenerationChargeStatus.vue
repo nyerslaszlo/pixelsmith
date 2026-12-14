@@ -13,7 +13,7 @@ const charge = computed(() => generationCharge(props.generation));
 </script>
 
 <template>
-    <div class="grid gap-1 text-left lg:text-right">
+    <div class="grid gap-1 text-right">
         <div v-if="charge.kind === 'actual'">
             <p class="text-xs font-medium text-muted">
                 {{ $t('Actual charge') }}

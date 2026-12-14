@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { Head, setLayoutProps, usePage } from '@inertiajs/vue3';
-import { useGenerationLiveProps } from '@/composables/useGenerationLiveProps';
+import { Head, setLayoutProps } from '@inertiajs/vue3';
+import { useGenerationPolling } from '@/composables/useGenerationPolling';
 import { useGenerationRetry } from '@/composables/useGenerationRetry';
 import type {
     CreditBalance,
@@ -21,12 +21,10 @@ const props = defineProps<{
     creditPack: CreditPack;
 }>();
 
-const page = usePage();
 const { clearRetryTarget, setRetryTarget } = useGenerationRetry();
 
-useGenerationLiveProps({
-    channel: `users.${page.props.auth.user.id}.generations`,
-    props: ['generations'],
+useGenerationPolling({
+    props: ['generations', 'creditBalance'],
     active: () =>
         props.generations.data.some((generation) =>
             ['queued', 'processing'].includes(generation.status),

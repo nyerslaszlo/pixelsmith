@@ -1,4 +1,5 @@
 import { createInertiaApp } from '@inertiajs/vue3';
+import { echo } from '@inertiajs/vue3/echo';
 import { configureEcho } from '@laravel/echo-vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import ui from '@nuxt/ui/vue-plugin';
@@ -33,6 +34,7 @@ const FlashToastListener = defineComponent({
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
+    live: echo(),
     layout: (name) => {
         switch (true) {
             case name === 'Welcome':

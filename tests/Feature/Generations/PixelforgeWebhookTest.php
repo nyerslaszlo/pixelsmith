@@ -514,9 +514,7 @@ test('a changed generation broadcasts its update after the webhook transaction',
                 fn (PrivateChannel $channel): string => $channel->name,
                 $broadcast->broadcastOn(),
             ) === [
-                "private-generations.{$generation->uuid}",
                 "private-users.{$generation->user_id}.generations",
-                'private-admin.generations',
             ];
     });
 });

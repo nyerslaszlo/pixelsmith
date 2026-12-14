@@ -83,18 +83,6 @@ const emit = defineEmits<{
                             class="space-y-2"
                         >
                             <GenerationImagePanel :generation="generation" />
-                            <p
-                                v-if="generation.image_url"
-                                class="text-xs text-muted"
-                            >
-                                {{
-                                    $t('Signed image expires :date', {
-                                        date: formatDate(
-                                            generation.image_url_expires_at,
-                                        ),
-                                    })
-                                }}
-                            </p>
                         </div>
 
                         <section

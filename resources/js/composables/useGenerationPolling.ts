@@ -1,5 +1,5 @@
-import { useConnectionStatus, useEcho } from '@laravel/echo-vue';
-import { router, usePoll } from '@inertiajs/vue3';
+import { useConnectionStatus } from '@laravel/echo-vue';
+import { usePoll } from '@inertiajs/vue3';
 import {
     computed,
     onBeforeUnmount,
@@ -8,46 +8,23 @@ import {
     type MaybeRefOrGetter,
 } from 'vue';
 
-type GenerationUpdatedPayload = {
-    uuid: string;
-};
-
-type GenerationLivePropsOptions = {
-    channel: string;
+type GenerationPollingOptions = {
     props: string[];
     active: MaybeRefOrGetter<boolean>;
-    generationUuid?: MaybeRefOrGetter<string>;
 };
 
-export function useGenerationLiveProps(options: GenerationLivePropsOptions) {
+/**
+ * Live props handle updates while Reverb is connected. Poll only while a
+ * generation is active and the websocket is unavailable, so a dropped
+ * connection does not leave the gallery stuck until the next reload.
+ */
+export function useGenerationPolling(options: GenerationPollingOptions) {
     const connectionStatus = useConnectionStatus();
     const active = computed(() => toValue(options.active));
     const websocketsUnavailable = computed(() =>
         ['disconnected', 'reconnecting', 'failed'].includes(
             connectionStatus.value,
         ),
-    );
-
-    const refresh = () => {
-        router.reload({
-            only: options.props,
-            showProgress: false,
-        });
-    };
-
-    useEcho<GenerationUpdatedPayload>(
-        options.channel,
-        '\\App\\Events\\GenerationUpdatedEvent',
-        (event) => {
-            if (
-                options.generationUuid !== undefined &&
-                event.uuid !== toValue(options.generationUuid)
-            ) {
-                return;
-            }
-
-            refresh();
-        },
     );
 
     const { start, stop } = usePoll(

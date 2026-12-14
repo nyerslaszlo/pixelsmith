@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\GenerationStatus;
+use App\Events\GenerationUpdatedEvent;
 use App\Models\Generation;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -16,6 +17,28 @@ test('authenticated users can visit the dashboard', function () {
 
     $response = $this->get(route('dashboard'));
     $response->assertOk();
+});
+
+test('the dashboard refreshes the gallery and credit balance from the user live channel', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->get(route('dashboard'));
+
+    $response->assertOk();
+
+    $page = $response->viewData('page');
+    $listeners = [[
+        'channel' => [
+            'name' => "users.{$user->id}.generations",
+            'type' => 'private',
+        ],
+        'events' => [GenerationUpdatedEvent::class],
+    ]];
+
+    expect($page['liveProps'])
+        ->toHaveKeys(['generations', 'creditBalance'])
+        ->and($page['liveProps']['generations']['listeners'])->toBe($listeners)
+        ->and($page['liveProps']['creditBalance']['listeners'])->toBe($listeners);
 });
 
 test('Dashboard shows useful recent status for only the current user generations', function () {

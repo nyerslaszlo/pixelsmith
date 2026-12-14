@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Generation;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
 
@@ -20,22 +19,6 @@ function authorizeGenerationChannel(User $user, string $channel): TestResponse
     ]);
 }
 
-test('owners and administrators can authorize a generation channel but other users cannot', function () {
-    $owner = User::factory()->create();
-    $generation = Generation::factory()->for($owner)->create();
-    $otherUser = User::factory()->create();
-    $administrator = User::factory()->admin()->create();
-
-    authorizeGenerationChannel($owner, "private-generations.{$generation->uuid}")
-        ->assertOk()
-        ->assertJsonStructure(['auth']);
-    authorizeGenerationChannel($otherUser, "private-generations.{$generation->uuid}")
-        ->assertForbidden();
-    authorizeGenerationChannel($administrator, "private-generations.{$generation->uuid}")
-        ->assertOk()
-        ->assertJsonStructure(['auth']);
-});
-
 test('user generation streams are private to their owner', function () {
     $owner = User::factory()->create();
     $otherUser = User::factory()->create();
@@ -45,14 +28,4 @@ test('user generation streams are private to their owner', function () {
         ->assertJsonStructure(['auth']);
     authorizeGenerationChannel($otherUser, "private-users.{$owner->id}.generations")
         ->assertForbidden();
-});
-
-test('only administrators can authorize the administrative generation stream', function () {
-    $user = User::factory()->create();
-    $administrator = User::factory()->admin()->create();
-
-    authorizeGenerationChannel($user, 'private-admin.generations')->assertForbidden();
-    authorizeGenerationChannel($administrator, 'private-admin.generations')
-        ->assertOk()
-        ->assertJsonStructure(['auth']);
 });

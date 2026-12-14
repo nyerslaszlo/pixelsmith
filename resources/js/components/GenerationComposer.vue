@@ -337,7 +337,7 @@ watch(
                         $t('A lighthouse on a cliff at dawn, oil painting')
                     "
                     :ui="{
-                        base: 'max-h-80',
+                        base: 'max-h-80 min-h-36',
                     }"
                     class="w-full"
                 />
@@ -445,7 +445,6 @@ watch(
                     <div aria-live="polite" class="min-h-12 flex-1">
                         <div v-if="isQuoteProcessing" class="space-y-3">
                             <USkeleton aria-hidden="true" class="h-8 w-40" />
-                            <USkeleton aria-hidden="true" class="h-3 w-full" />
                             <span class="sr-only">{{
                                 $t('Updating your estimate')
                             }}</span>
@@ -454,7 +453,7 @@ watch(
                             v-else-if="quote"
                             class="text-2xl font-semibold tracking-tight text-highlighted tabular-nums"
                         >
-                            ~{{
+                            ~ {{
                                 displayCharge(
                                     quote.estimates.nominal.user_charge,
                                 )
@@ -467,12 +466,6 @@ watch(
                             }}
                         </p>
                     </div>
-                    <span
-                        v-if="isQuoteProcessing"
-                        class="pt-2 text-xs text-muted"
-                    >
-                        {{ $t('Updating…') }}
-                    </span>
                 </div>
 
                 <dl
