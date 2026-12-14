@@ -35,7 +35,7 @@ test('a quote returns documented exact estimates with pricing and markup snapsho
     $quote->assertExactJson([
         'quote_token' => $quote->json('quote_token'),
         'currency' => 'usd',
-        'markup_percentage' => '25.000000000',
+        'markup_percentage' => '25.00',
         'rates' => [
             'input_text_tokens' => '5.00',
             'input_image_tokens' => '10.00',
@@ -292,6 +292,24 @@ test('quote input rejects invalid generation fields', function (array $input, st
     'non http reference image' => [['reference_images' => ['ftp://example.com/image.png']], 'reference_images.0'],
     'malformed reference image' => [['reference_images' => ['not-a-url']], 'reference_images.0'],
 ]);
+
+test('reference image validation explains the accepted URL formats', function () {
+    $user = User::factory()->create();
+
+    $response = actingAs($user)
+        ->postJson(route('generations.quote'), [
+            'prompt' => 'A lighthouse at dawn',
+            'size' => '1024x1024',
+            'quality' => 'medium',
+            'reference_images' => ['not-a-url'],
+        ])
+        ->assertUnprocessable();
+
+    expect($response->json('errors')['reference_images.0'][0])
+        ->toBe('Reference image 1 must be a valid URL starting with http:// or https://.');
+
+    Http::assertNothingSent();
+});
 
 test('a prompt of four thousand characters and four http references are accepted', function () {
     fakeGenerationQuotePricing();

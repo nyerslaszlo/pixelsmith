@@ -58,7 +58,7 @@ test('repeated submissions return one snapshotted generation and dispatch one jo
     expect($generation->uuid)->toBeUuid()
         ->and($generation->submission_uuid)->toBe($input['submission_uuid'])
         ->and($generation->quote_rates)->toBe(pixelforgePricingPayload()['rates'])
-        ->and($generation->markup_percentage)->toBe('25.000000000')
+        ->and($generation->markup_percentage)->toBe('25.00')
         ->and($generation->minimum_provider_cost)->toBe('0.286225000')
         ->and($generation->minimum_user_charge)->toBe('0.357781250')
         ->and($generation->nominal_provider_cost)->toBe('0.330050000')
@@ -347,7 +347,7 @@ test('submission snapshots the confirmed quote even when current pricing changes
 
     $generation = Generation::query()->sole();
     expect($generation->quote_rates)->toBe(pixelforgePricingPayload()['rates'])
-        ->and($generation->markup_percentage)->toBe('25.000000000')
+        ->and($generation->markup_percentage)->toBe('25.00')
         ->and($generation->nominal_provider_cost)->toBe('0.330050000')
         ->and($generation->nominal_user_charge)->toBe('0.412562500');
     Http::assertSentCount(1);

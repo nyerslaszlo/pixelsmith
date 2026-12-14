@@ -34,7 +34,7 @@ class QuoteConfirmationFactory extends Factory
             'input_hash' => hash('sha256', 'factory-input'),
             'quote' => [
                 'currency' => 'usd',
-                'markup_percentage' => '25.000000000',
+                'markup_percentage' => '25.00',
                 'rates' => [
                     'input_text_tokens' => '5.00',
                     'input_image_tokens' => '10.00',

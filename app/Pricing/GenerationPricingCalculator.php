@@ -12,7 +12,7 @@ class GenerationPricingCalculator
 {
     public function quote(GenerationInput $input, PricingSchedule $schedule, string $markupPercentage): GenerationQuote
     {
-        $markup = BigDecimal::of($markupPercentage)->toScale(9, RoundingMode::Unnecessary);
+        $markup = BigDecimal::of($markupPercentage)->toScale(2, RoundingMode::Unnecessary);
         $nominalTextTokens = intdiv(
             Str::length($input->prompt) + $schedule->charactersPerTextToken - 1,
             $schedule->charactersPerTextToken,
@@ -42,7 +42,7 @@ class GenerationPricingCalculator
 
     public function actual(TokenUsage $usage, TokenRates $lockedRates, string $markupPercentage): CalculatedCharge
     {
-        $markup = BigDecimal::of($markupPercentage)->toScale(9, RoundingMode::Unnecessary);
+        $markup = BigDecimal::of($markupPercentage)->toScale(2, RoundingMode::Unnecessary);
 
         return $this->calculate($usage, $lockedRates, $markup);
     }

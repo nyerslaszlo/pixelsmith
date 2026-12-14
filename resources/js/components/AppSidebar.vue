@@ -2,25 +2,16 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
-import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { dashboard } from '@/routes';
-import { externalNavigation, mainNavigation } from '@/lib/navigation';
+import { mainNavigation } from '@/lib/navigation';
 import type { NavItem } from '@/types';
 
 const page = usePage();
 
 const mainNavItems = computed<NavItem[]>(() =>
     mainNavigation(page.props.auth.user.role === 'admin').map((item) => ({
-        title: item.label,
-        href: item.to,
-        icon: item.icon,
-    })),
-);
-
-const footerNavItems = computed<NavItem[]>(() =>
-    externalNavigation().map((item) => ({
         title: item.label,
         href: item.to,
         icon: item.icon,
@@ -50,7 +41,6 @@ const footerNavItems = computed<NavItem[]>(() =>
 
         <template #footer="{ collapsed }">
             <div class="space-y-3">
-                <NavFooter :items="footerNavItems" :collapsed="collapsed" />
                 <NavUser :collapsed="collapsed" />
             </div>
         </template>

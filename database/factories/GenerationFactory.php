@@ -41,7 +41,7 @@ class GenerationFactory extends Factory
             'reference_images' => ['https://example.com/reference.png'],
             'status' => GenerationStatus::Queued,
             'quote_rates' => $rates,
-            'markup_percentage' => '25.000000000',
+            'markup_percentage' => '25.00',
             'minimum_tokens' => $tokens,
             'nominal_tokens' => $tokens,
             'maximum_tokens' => $tokens,

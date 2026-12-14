@@ -10,7 +10,6 @@ export type BackgroundJobStatus =
 export type GenerationJob = {
     type: 'submission' | 'reconciliation';
     status: BackgroundJobStatus;
-    progress: string | null;
     queued_at: string;
     available_at: string | null;
     started_at: string | null;
@@ -44,6 +43,7 @@ export type GenerationFailureType =
     | 'generation_failed';
 
 export type GenerationJobDiagnostics = GenerationJob & {
+    progress: string | null;
     queue_uuid: string | null;
     attempts: number;
     failure_code: string | null;

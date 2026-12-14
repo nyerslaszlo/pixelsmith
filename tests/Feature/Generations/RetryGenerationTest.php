@@ -202,7 +202,7 @@ test('confirmation creates a freshly quoted linked generation and preserves the 
         ->and($retry->submission_uuid)->toBe('00000000-0000-4000-8000-000000000002')
         ->and($retry->submission_uuid)->not->toBe($original->submission_uuid)
         ->and($retry->quote_rates)->toBe(retryPricingPayload()['rates'])
-        ->and($retry->markup_percentage)->toBe('40.000000000')
+        ->and($retry->markup_percentage)->toBe('40.00')
         ->and($retry->nominal_provider_cost)->toBe('0.342630000')
         ->and($retry->nominal_user_charge)->toBe('0.479682000')
         ->and($retry->backgroundJobs)->toHaveCount(1)

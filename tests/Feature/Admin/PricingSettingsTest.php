@@ -13,25 +13,25 @@ test('admins can view and update the exact global markup', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/Pricing')
-            ->where('markupPercentage', '0.000000000')
+            ->where('markupPercentage', '0.00')
         );
 
     actingAs($admin)
         ->patch(route('admin.pricing.update'), [
-            'markup_percentage' => '25.123456789',
+            'markup_percentage' => '25.12',
         ])
         ->assertRedirect(route('admin.pricing.edit'));
 
     $this->assertDatabaseHas('application_settings', [
         'id' => 1,
-        'markup_percentage' => '25.123456789',
+        'markup_percentage' => '25.12',
         'updated_by' => $admin->id,
     ]);
 
     actingAs($admin)
         ->get(route('admin.pricing.edit'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('markupPercentage', '25.123456789')
+            ->where('markupPercentage', '25.12')
             ->where('updatedBy', $admin->name)
             ->whereNot('updatedAt', null)
         );
@@ -51,7 +51,7 @@ test('guests and normal users cannot read or mutate pricing settings', function 
 
     $this->assertDatabaseHas('application_settings', [
         'id' => 1,
-        'markup_percentage' => '0.000000000',
+        'markup_percentage' => '0.00',
         'updated_by' => null,
     ]);
 });
@@ -69,8 +69,8 @@ test('admins can set the inclusive markup boundaries', function (string $markup)
         'markup_percentage' => $markup,
     ]);
 })->with([
-    'zero percent' => '0.000000000',
-    'one thousand percent' => '1000.000000000',
+    'zero percent' => '0.00',
+    'one thousand percent' => '1000.00',
 ]);
 
 test('markup rejects values outside its precision and bounds', function (string $markup) {
@@ -82,13 +82,13 @@ test('markup rejects values outside its precision and bounds', function (string 
 
     $this->assertDatabaseHas('application_settings', [
         'id' => 1,
-        'markup_percentage' => '0.000000000',
+        'markup_percentage' => '0.00',
         'updated_by' => null,
     ]);
 })->with([
-    'negative' => '-0.000000001',
-    'above maximum' => '1000.000000001',
-    'more than nine decimals' => '1.1234567890',
+    'negative' => '-0.01',
+    'above maximum' => '1000.01',
+    'more than two decimals' => '1.123',
     'not a decimal' => 'twenty-five',
     'exponential notation' => '1e2',
 ]);
