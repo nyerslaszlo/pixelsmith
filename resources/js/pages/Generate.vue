@@ -3,10 +3,16 @@ import { Head, router, useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import GenerationQuoteController from '@/actions/App/Http/Controllers/GenerationQuoteController';
+import CreditBalancePanel from '@/components/CreditBalancePanel.vue';
 import { displayDecimal } from '@/lib/format';
 import { create, store } from '@/routes/generations';
 import { store as retryStore } from '@/routes/generations/retry';
-import type { GenerationQuote, TokenUsage } from '@/types';
+import type {
+    CreditBalance,
+    CreditPack,
+    GenerationQuote,
+    TokenUsage,
+} from '@/types';
 
 type QuoteForm = {
     prompt: string;
@@ -19,6 +25,8 @@ const props = defineProps<{
     sizes: string[];
     qualities: string[];
     maximumReferenceImages: number;
+    creditBalance: CreditBalance;
+    creditPack: CreditPack;
     retryOf?: {
         uuid: string;
         prompt: string;
@@ -264,6 +272,8 @@ onUnmounted(() => {
                 )
             "
         />
+
+        <CreditBalancePanel :balance="creditBalance" :pack="creditPack" />
 
         <div
             class="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-10"
